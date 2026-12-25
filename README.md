@@ -189,3 +189,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G09 · SQL Connection Pool Lab
 
 คำขอหมดเวลาก่อนถึง driver ได้ไหม? [แยกเวลารอ connection ออกจากเวลา ExecContext ใน `cmd/sqlpool`](docs/G09-sqlpool.md) ด้วย driver จำลองในเครื่อง โดยไม่ต้องติดตั้งฐานข้อมูล
+
+## G10 · HTTP Connection Reuse Lab
+
+สร้าง `http.Client` ใหม่ทุกครั้งแล้วต้องเปิด TCP ใหม่ด้วยไหม? [ลองนับ connection จากทั้ง client และ server ใน `cmd/httpconn`](docs/G10-httpconn.md)

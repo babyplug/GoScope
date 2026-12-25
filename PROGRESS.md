@@ -416,3 +416,33 @@ Wall spans gate release through caller join, including result checks and lease r
 | 16 | 0.012 [0.002, 0.034] | 3.206 [3.166, 3.318] | 3.252 [3.241, 3.364] | 0 [0, 0] | 0.000 [0.000, 0.000] |
 
 Waits overlap across callers, so summed pool wait time can exceed elapsed wall time. Conn also includes acquisition overhead for callers that never queued. Execution stayed near 3.2 ms here. The simulated service models no database network, query plan, lock contention or server capacity.
+
+<a id="g10"></a>
+
+## G10 · HTTP Connection Reuse Lab · 2026-12-25
+
+Stacked on [PR #9](https://github.com/babyplug/GoScope/pull/9) at 420ee17460c238278163cd570e4ff9d3e7b5fed6 after #1 merged into main. [Thai guide](docs/G10-httpconn.md). Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, NumCPU 9, GOMAXPROCS 9.
+
+```sh
+go version
+go env GOOS GOARCH
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -race -count=100 ./cmd/httpconn
+go run ./cmd/httpconn
+```
+
+All ten packages passed tests, vet and three race runs. The focused package passed 100 race-enabled repetitions. Tests cover one and six requests for all modes, including Connection: close (one TCP connection per request), idle cleanup, cancellation, status, protocol, payload, EOF and read/close errors. No speed thresholds.
+
+The CLI ran separately with a 15 s overall deadline. Each trial used a fresh loopback httptest.Server and sent 20 sequential HTTP/1.1 GET /item requests. All 300 responses returned status 200 and the exact 25-byte payload. Server ConnState counted new and closed connections. Client httptrace counted GotConn and Reused. Every trial saw all sockets close after client idle cleanup and before server shutdown.
+
+Latency covers Client.Do through EOF, body close and validation. It excludes object construction and idle cleanup. Later is the median for requests 2–20 within each trial. Each column below shows the median [min, max] across five trials.
+
+| Mode | Requests | TCP opened | Reused | TCP closed | First (µs) | Later (µs) |
+|---|---:|---:|---:|---:|---:|---:|
+| shared-client | 20 [20, 20] | 1 [1, 1] | 19 [19, 19] | 1 [1, 1] | 154.904 [133.376, 498.644] | 40.661 [17.116, 49.355] |
+| new-client | 20 [20, 20] | 1 [1, 1] | 19 [19, 19] | 1 [1, 1] | 166.105 [126.181, 209.787] | 36.065 [28.073, 47.292] |
+| new-transport | 20 [20, 20] | 20 [20, 20] | 0 [0, 0] | 20 [20, 20] | 188.420 [166.792, 258.501] | 139.591 [130.036, 169.961] |
+
+Both client strategies that shared one Transport reused TCP 19 times per trial. A new Transport per request opened 20 sockets. Latency ranges for the first two strategies overlap. This sequential loopback result does not cover TLS, HTTP/2 or concurrent traffic.

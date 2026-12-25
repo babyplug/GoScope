@@ -706,3 +706,81 @@ GOGC trial liveB checksum blocks/s NumGC_delta TotalAlloc_delta_B PauseTotalNs_d
 200 5 8388608 2368576 123020.2 7 134223280 403120 129 26978896
 50 5 8388608 2368576 101050.9 31 134223328 2058925 129 13741360
 ```
+
+<a id="g16"></a>
+
+## G16 · CPU Profiling Lab · 2026-12-25
+
+Stacked on [PR #15](https://github.com/babyplug/GoScope/pull/15) at bdc6c484aed1d523adcd39264f440eafb9ec38e0. [Thai guide](docs/G16-cpu-profiling.md). Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, NumCPU 9, GOMAXPROCS 9.
+
+```sh
+go version
+go env GOOS GOARCH GOFLAGS
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -count=5 ./cmd/cpuprof
+go run ./cmd/cpuprof
+go test -run '^$' -bench '^BenchmarkReport$' -benchmem -benchtime=100000x -count=5 ./cmd/cpuprof
+```
+
+All 16 packages passed tests, vet and three race runs. Five focused test repetitions passed. Both CLI variants verified 1,000 reports of 148 bytes each. Tests check exact output including the trailing LF, empty and nil item lists, empty strings, Thai text, profile readability, invalid flags, partial file cleanup and overwrite protection. No timing or symbol-rank assertions.
+
+### Unprofiled benchmark
+
+One operation renders a fixed six-item report into a reused bytes.Buffer and compares every byte with a literal reference. Each mode ran 100,000 requests per trial, five trials, without CPU profiling or race instrumentation. Both modes reset the buffer and execute the template. Only each parses inside the measured loop. The initial parse for once precedes the timer.
+
+| Mode | ns/op median [min, max] | B/op median [min, max] | allocs/op median [min, max] |
+|---|---:|---:|---:|
+| each | 9,234 [8,927, 9,829] | 4,778 [4,778, 4,778] | 83 [83, 83] |
+| once | 3,084 [2,934, 3,992] | 320 [320, 320] | 16 [16, 16] |
+
+### Separate CPU recordings
+
+```sh
+out=$(mktemp -d)
+go build -o "$out/cpuprof" ./cmd/cpuprof
+for mode in each once; do
+  "$out/cpuprof" -mode "$mode" -n 600000 -cpuprofile "$out/$mode.pprof" || exit 1
+  go tool pprof -top "$out/cpuprof" "$out/$mode.pprof"
+  go tool pprof -top -cum "$out/cpuprof" "$out/$mode.pprof"
+  go tool pprof -list='main.render$' "$out/cpuprof" "$out/$mode.pprof"
+  go tool pprof -raw "$out/cpuprof" "$out/$mode.pprof"
+done
+```
+
+Each process verified exactly 600,000 requests and 88,800,000 bytes. Both files were written exclusively, with StopCPUProfile before flush and close. The raw profiles used a 10 ms period. Sample counts summed to 650 for each and 214 for once. The reported CPU sample totals are 6.50 s and 2.14 s respectively. These are diagnostic samples, separate from the benchmark above.
+
+Selected rows from the actual reports (flat and cumulative CPU time). The source listing columns are flat then cumulative.
+
+```text
+each  -top
+      flat  flat%   sum%        cum   cum%
+     0.26s  4.00%  4.00%      1.07s 16.46%  text/template/parse.(*lexer).nextItem
+     0.24s  3.69%  7.69%      0.24s  3.69%  runtime.duffcopy
+     0.22s  3.38% 11.08%      0.77s 11.85%  runtime.mallocgcSmallScanNoHeader
+each  -top -cum
+         0     0%     0%      5.82s 89.54%  main.main
+     0.01s  0.15%  0.15%      5.82s 89.54%  main.requests
+         0     0%  0.15%      5.81s 89.38%  main.render
+     0.01s  0.15%  0.31%      3.50s 53.85%  main.parseReport
+         0     0%  0.77%      2.31s 35.54%  text/template.(*Template).Execute (inline)
+each  -list main.render
+         .      3.50s     41:		t, err := parseReport()
+         .      2.31s     47:	return parsed.Execute(dst, data)
+once  -top
+      flat  flat%   sum%        cum   cum%
+     0.23s 10.75% 10.75%      0.23s 10.75%  runtime.duffcopy
+     0.12s  5.61% 16.36%      0.92s 42.99%  text/template.(*state).evalCommand
+     0.12s  5.61% 21.96%      2.04s 95.33%  text/template.(*state).walk
+once  -top -cum
+         0     0%     0%      2.11s 98.60%  main.main
+     0.01s  0.47%  0.47%      2.11s 98.60%  main.requests
+     0.01s  0.47%  0.93%      2.10s 98.13%  main.render
+         0     0%  0.93%      2.09s 97.66%  text/template.(*Template).Execute (inline)
+once  -list main.render
+         .          .     41:		t, err := parseReport()
+      10ms      2.10s     47:	return parsed.Execute(dst, data)
+```
+
+The cumulative total of main.main includes its descendants. In each, main.render attributed 3.50 s to the parse call and 2.31 s to execution. In once, parsing happened before profiling, leaving no samples at line 41 and 2.10 s at the execute line. These stacks overlap, so their cumulative times must not be summed across callers. The sequential report workload excludes network and database costs.

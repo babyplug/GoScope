@@ -197,3 +197,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G11 · Execution Trace Lab
 
 เมื่อ producer ส่งงานช้า จุดที่รออยู่ตรงไหน? [ลองย้ายเวลาหน่วงระหว่าง worker กับ collector แล้วอ่าน trace ของ `cmd/tracepipe`](docs/G11-tracepipe.md)
+
+## G12 · Escape Analysis Lab
+
+คืน `*Record` แล้วต้องจอง heap ทุกครั้งไหม? [เทียบการคืนค่า การอ่าน pointer ทันที และการเก็บ pointer ข้ามรอบใน `cmd/escape`](docs/G12-escape.md)

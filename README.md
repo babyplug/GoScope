@@ -185,3 +185,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G08 · Worker Pool & Backpressure Lab
 
 ถ้า worker ทั้ง 4 ตัวไม่ว่าง ควรรอหรือปฏิเสธทันที? [ลองเปลี่ยนขนาดคิวใน `cmd/backpressure` แล้วอ่าน p95 คู่กับจำนวนงานที่สำเร็จ](docs/G08-backpressure.md)
+
+## G09 · SQL Connection Pool Lab
+
+คำขอหมดเวลาก่อนถึง driver ได้ไหม? [แยกเวลารอ connection ออกจากเวลา ExecContext ใน `cmd/sqlpool`](docs/G09-sqlpool.md) ด้วย driver จำลองในเครื่อง โดยไม่ต้องติดตั้งฐานข้อมูล

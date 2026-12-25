@@ -386,3 +386,33 @@ Total latency starts at the individual offer and ends at successful completion. 
 | reject | 64 | 19.905 [19.726, 32.089] | 37.446 [36.971, 49.522] |
 
 Waiting completed all 96 jobs in similar batch times across capacities while a larger buffer shifted delay into the queue. Immediate rejection at capacity zero yielded only four successes and 92 rejections. Its low p95 describes those four survivors. Admission counts can vary with scheduling. This bounded timer experiment measures neither real I/O nor sustained throughput.
+
+<a id="g09"></a>
+
+## G09 · SQL Connection Pool Lab · 2026-12-25
+
+Stacked on [PR #8](https://github.com/babyplug/GoScope/pull/8) at fc2370b941d4866c3706bd4d2e4cfaa403532450. [Thai guide](docs/G09-sqlpool.md). Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, NumCPU 9, GOMAXPROCS 9.
+
+```sh
+go version
+go env GOOS GOARCH
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -race -count=100 ./cmd/sqlpool
+go run ./cmd/sqlpool
+```
+
+All nine packages passed tests, vet and the three race runs. The focused package passed 100 race-enabled repetitions. With one lease held, a second acquisition reached its 20 ms deadline with zero driver executions. Cancellation after the driver signaled entry returned context.Canceled. A subsequent request succeeded on the same pool. Other tests cover concurrent slot limits, pre-cancellation and reuse after driver failure. No speed thresholds.
+
+The 10-second-bounded CLI ran separately without race instrumentation. Each trial started 16 callers from one gate on a fresh sql.OpenDB pool with MaxIdleConns equal to MaxOpenConns. The local driver waited on a 3 ms timer per execution. All 15 trials completed 16 successful calls each, verified one simulated row affected per call and ended with InUse=0. The driver had zero open handles after each DB.Close.
+
+Wall spans gate release through caller join, including result checks and lease return. Conn and Exec are separate per-trial means across all 16 callers. DBStats deltas subtract the pre-gate snapshot from the post-join snapshot. Cells show the median [min, max] across five trials.
+
+| MaxOpenConns | Mean Conn (ms) | Mean Exec (ms) | Wall (ms) | ΔWaitCount | ΔWaitDuration (ms) |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 24.024 [23.787, 24.205] | 3.196 [3.169, 3.215] | 51.247 [50.775, 51.601] | 15 [15, 15] | 384.230 [380.485, 386.738] |
+| 4 | 4.788 [4.770, 4.803] | 3.193 [3.179, 3.203] | 12.801 [12.767, 12.845] | 12 [12, 12] | 76.558 [76.244, 76.784] |
+| 16 | 0.012 [0.002, 0.034] | 3.206 [3.166, 3.318] | 3.252 [3.241, 3.364] | 0 [0, 0] | 0.000 [0.000, 0.000] |
+
+Waits overlap across callers, so summed pool wait time can exceed elapsed wall time. Conn also includes acquisition overhead for callers that never queued. Execution stayed near 3.2 ms here. The simulated service models no database network, query plan, lock contention or server capacity.

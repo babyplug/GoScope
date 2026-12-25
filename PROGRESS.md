@@ -446,3 +446,58 @@ Latency covers Client.Do through EOF, body close and validation. It excludes obj
 | new-transport | 20 [20, 20] | 20 [20, 20] | 0 [0, 0] | 20 [20, 20] | 188.420 [166.792, 258.501] | 139.591 [130.036, 169.961] |
 
 Both client strategies that shared one Transport reused TCP 19 times per trial. A new Transport per request opened 20 sockets. Latency ranges for the first two strategies overlap. This sequential loopback result does not cover TLS, HTTP/2 or concurrent traffic.
+
+<a id="g11"></a>
+
+## G11 · Execution Trace Lab · 2026-12-25
+
+Stacked on [PR #10](https://github.com/babyplug/GoScope/pull/10) at 5ca181a6f434bb36da5ef64afda73f8109775fb2. [Thai walkthrough](docs/G11-tracepipe.md). Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, NumCPU 9, GOMAXPROCS 9.
+
+```sh
+go version
+go env GOOS GOARCH
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -race -count=10 ./cmd/tracepipe
+go run ./cmd/tracepipe
+```
+
+All 11 packages passed tests, vet and three race runs. Ten focused race repetitions passed, including decoding both traces with go tool trace, refusing existing files and removing a failed recording. Each successful run verified IDs 0–47 exactly once, their individual squares (ID + 1)² and checksum 38,024. Recording uses exclusive creation, stops the tracer, flushes buffered data and then closes the file.
+
+### Untraced measurements
+
+One producer, four workers, one collector and two unbuffered channels. Each job pays one 2 ms sleep in the selected stage. Wall includes pipeline setup through result channel closure and collection, excluding result verification. Five trials per case ran separately from race tests and trace capture.
+
+| Slow stage | Five wall times (ms) | Median [min, max] (ms) |
+|---|---|---|
+| Worker | 26.105348, 26.084648, 26.353823, 26.043129, 26.175314 | 26.105348 [26.043129, 26.353823] |
+| Collector | 103.995277, 104.270551, 104.258568, 104.077236, 104.066124 | 104.077236 [103.995277, 104.270551] |
+
+### Trace diagnostics only
+
+Run from the module root with new output directories. The parsed debug format below is specific to the measured toolchain.
+
+```sh
+out=$(mktemp -d)
+for mode in worker collector; do
+  mkdir "$out/$mode" || exit 1
+  go run ./cmd/tracepipe -slow "$mode" -trace "$out/$mode/trace.out" || exit 1
+  (
+    cd "$out/$mode" || exit 1
+    go tool trace -pprof=sync trace.out > sync.pprof &&
+    go tool pprof -top sync.pprof &&
+    go tool pprof -top -nodefraction=0 -focus='main.worker.func2' sync.pprof &&
+    go tool trace -d=parsed trace.out > debug
+  ) || exit 1
+done
+```
+
+Both traces decoded successfully. Each had 48 matching begin/end pairs per region (send, work, deliver, collect), paired by goroutine and region name. The median deliver span across 48 jobs was 0.002912 ms with slow workers and 8.698368 ms with a slow collector. Region spans include scheduling and instrumentation.
+
+| Slow stage | Trace bytes | Instrumented wall (ms) | Sync total (ms) | Producer send (ms) | Worker deliver (ms) | WaitGroup.Wait (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| Worker | 8,132 | 26.308 | 76.59 | 24.01 | 0.16 | 26.26 |
+| Collector | 9,280 | 105.202 | 595.34 | 94.05 | 398.21 | 102.99 |
+
+With slow workers, main.collect accumulated 26.14 ms waiting for results. With a slow collector, runtime.chansend1 accounted for 492.26 ms (82.69%) of synchronization delay. The worker output send (main.worker.func2) accounted for 398.21 ms and the producer input send for 94.05 ms. Waiting to deliver results also delays workers accepting new IDs. Concurrent goroutine waits overlap and include the closer waiting for workers. Cumulative stack entries share samples and must not be added together. Trace overhead affects scheduling, so instrumented durations are diagnostic only.

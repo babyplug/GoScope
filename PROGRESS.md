@@ -501,3 +501,57 @@ Both traces decoded successfully. Each had 48 matching begin/end pairs per regio
 | Collector | 9,280 | 105.202 | 595.34 | 94.05 | 398.21 | 102.99 |
 
 With slow workers, main.collect accumulated 26.14 ms waiting for results. With a slow collector, runtime.chansend1 accounted for 492.26 ms (82.69%) of synchronization delay. The worker output send (main.worker.func2) accounted for 398.21 ms and the producer input send for 94.05 ms. Waiting to deliver results also delays workers accepting new IDs. Concurrent goroutine waits overlap and include the closer waiting for workers. Cumulative stack entries share samples and must not be added together. Trace overhead affects scheduling, so instrumented durations are diagnostic only.
+
+<a id="g12"></a>
+
+## G12 · Escape Analysis Lab · 2026-12-25
+
+Stacked on [PR #11](https://github.com/babyplug/GoScope/pull/11) at 416adbbf84a0dd948e8c370a1cbf035d38e4fd13. [Thai guide](docs/G12-escape.md). Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, NumCPU 9, GOMAXPROCS 9, GOFLAGS unset, module language version Go 1.22.
+
+```sh
+go version
+go env GOOS GOARCH GOFLAGS
+go test -count=1 ./cmd/escape
+go run ./cmd/escape
+go build -o /dev/null -gcflags='-m=2' ./cmd/escape
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -run '^$' -bench '^BenchmarkEscape$' -benchmem -count=5 ./cmd/escape
+go build -o /dev/null -gcflags='-m=2 -l' ./cmd/escape
+go test -gcflags='-l' -count=1 ./cmd/escape
+go run -gcflags='-l' ./cmd/escape
+go test -run '^$' -bench '^BenchmarkEscape$' -benchmem -count=5 -gcflags='-l' ./cmd/escape
+```
+
+All 12 packages passed tests, vet and three race runs. The focused tests compare batches against an independent checksum calculation, check 128 distinct live pointers from two batches with the same IDs, reuse the caller's slots and verify mutation isolation. No diagnostic text, allocation count or speed threshold is asserted.
+
+### Measurement
+
+One op processes 64 consecutive IDs starting at 64 × iteration, constructing the same three uint64 fields and summing ID + Units × Price. Each subbenchmark keeps only its accumulated scalar checksum live via runtime.KeepAlive. Retained additionally stores pointers in a caller-owned 64-slot array reused across batches. Slot setup and final validation are outside timing. The benchmarks exclude CLI formatting and run separately from race instrumentation. Go calibrated b.N independently with its default benchmark duration.
+
+Median [min, max] of five runs per case. Default compiler settings were measured first. The second build disables inlining only for the target package.
+
+| Compiler | Case | ns/op | B/op | allocs/op |
+|---|---|---:|---:|---:|
+| default | value | 153.8 [145.6, 161.8] | 0 [0, 0] | 0 [0, 0] |
+| default | immediate | 147.6 [146.7, 156.6] | 0 [0, 0] | 0 [0, 0] |
+| default | retained | 1,370.0 [1,293.0, 1,443.0] | 1,536 [1,536, 1,536] | 64 [64, 64] |
+| noinline | value | 213.8 [205.5, 215.7] | 0 [0, 0] | 0 [0, 0] |
+| noinline | immediate | 1,541.0 [1,417.0, 1,751.0] | 1,536 [1,536, 1,536] | 64 [64, 64] |
+| noinline | retained | 1,459.0 [1,411.0, 1,627.0] | 1,536 [1,536, 1,536] | 64 [64, 64] |
+
+### Evidence by call site
+
+Both CLI runs gave 31,178 for IDs 1–64 in all three modes and on rereading the retained records. The package tests also passed with -l. To inspect the benchmark callers themselves, we additionally compiled the tests with diagnostics only.
+
+```sh
+go test -run '^$' -gcflags='-m=2' ./cmd/escape
+go test -run '^$' -gcflags='-m=2 -l' ./cmd/escape
+```
+
+- Value: record.go:26 and record_test.go:53 inline newValue by default. Neither compiler configuration incurred measured heap allocations in this case.
+- Immediate: the standalone newPointer literal at record.go:16 escapes. In the default build, record.go:35 and record_test.go:60 inline newPointer and report that the literal does not escape. With -l the constructor remains separate and returns a heap pointer. The measurement changes from 0 to 64 allocations per batch.
+- Retained: record.go:45 reports an escaping literal with a flow through the store at line 47. The inlined benchmark site at record_test.go:69 also reports an escape. The slots parameter at record.go:42 does not escape, which is distinct from the records referenced by its elements. Both builds measured 64 allocations × 24 bytes per batch.
+
+Inlining also affects checksum and batch function calls. Timing differences cannot be attributed solely to heap allocation. Compiler diagnostics and optimizer decisions are version- and context-dependent.

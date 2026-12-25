@@ -181,3 +181,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G07 · Go Scheduler Lab
 
 ถ้า GOMAXPROCS เท่ากับ 1 การเพิ่ม worker ยังช่วยให้งานเสร็จเร็วขึ้นได้ไหม? [ทดลองกับงานคำนวณและงานที่ต้องรอใน `cmd/scheduler`](docs/G07-go-scheduler.md)
+
+## G08 · Worker Pool & Backpressure Lab
+
+ถ้า worker ทั้ง 4 ตัวไม่ว่าง ควรรอหรือปฏิเสธทันที? [ลองเปลี่ยนขนาดคิวใน `cmd/backpressure` แล้วอ่าน p95 คู่กับจำนวนงานที่สำเร็จ](docs/G08-backpressure.md)

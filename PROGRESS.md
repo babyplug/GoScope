@@ -331,3 +331,58 @@ P is GOMAXPROCS. Peak counts started jobs through checksum completion, including
 | wait | 4 | 16 | 13.059062ms [11.790708ms, 14.929695ms] | 4901 [4287, 5428] | 16 [16, 16] |
 
 At P1, wait median wall fell from 159.98 to 20.13 ms with 1 versus 16 workers. CPU ranges overlapped at P1. With four workers CPU median wall fell from 22.83 ms at P1 to 3.77 ms at P4. A high peak does not establish CPU parallelism. Timers simulate waiting and do not exercise real I/O.
+
+<a id="g08"></a>
+
+## G08 · Worker Pool & Backpressure Lab · 2026-12-25
+
+Stacked on [PR #7](https://github.com/babyplug/GoScope/pull/7) at e452da3fbe4621af7359cea5547a434d796def22. [Thai guide](docs/G08-backpressure.md). Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, NumCPU 9, GOMAXPROCS 9.
+
+```sh
+go version
+go env GOOS GOARCH
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -race -count=100 -run 'Test(Saturation|WaitBurst|PreCanceled)$' ./cmd/backpressure
+go run ./cmd/backpressure
+```
+
+All eight packages passed tests, vet and race checks. The three focused tests passed 100 race-enabled runs. Gated tests occupy all four workers, fill each queue and cancel a sender at its blocked select before draining or canceling the accepted jobs. Checks cover per-ID execution, missing and duplicate results, pre-cancellation, mixed outcomes, nearest rank and N/A with zero successes. No timing thresholds.
+
+The separate CLI ran five trials per case without race instrumentation. Each fresh pool has four workers and a 2 ms service timer per job. A single producer offers IDs 0–95 in order without sleeps or retries. Waiting delays later offers. Wall time covers the offer loop through queue close and worker join, excluding pool startup and verification. Throughput is completed jobs divided by wall seconds.
+
+All 30 trials had 96 offered and zero cancellations before or after acceptance. Every accepted ID had exactly one result. Each cell below is the median [min, max] of five per-trial values.
+
+| Policy | Capacity | Accepted | Rejected | Completed (n) | Wall (ms) | Jobs/s |
+|---|---:|---:|---:|---:|---:|---:|
+| wait | 0 | 96 [96, 96] | 0 [0, 0] | 96 [96, 96] | 53.196 [52.246, 59.532] | 1804.7 [1612.6, 1837.5] |
+| wait | 8 | 96 [96, 96] | 0 [0, 0] | 96 [96, 96] | 53.543 [53.046, 54.244] | 1793.0 [1769.8, 1809.8] |
+| wait | 64 | 96 [96, 96] | 0 [0, 0] | 96 [96, 96] | 52.781 [52.428, 55.636] | 1818.8 [1725.5, 1831.1] |
+| reject | 0 | 4 [4, 4] | 92 [92, 92] | 4 [4, 4] | 2.312 [2.267, 2.356] | 1730.3 [1697.7, 1764.6] |
+| reject | 8 | 12 [12, 12] | 84 [84, 84] | 12 [12, 12] | 6.713 [6.626, 6.886] | 1787.6 [1742.7, 1811.1] |
+| reject | 64 | 68 [68, 68] | 28 [28, 28] | 68 [68, 68] | 38.713 [37.246, 54.228] | 1756.5 [1254.0, 1825.7] |
+
+Only the n successful jobs per trial contribute to nearest-rank percentiles. Send ends when the producer timestamps the successful send. Queue ends when the worker starts after that timestamp is published. Even a direct handoff includes scheduling and synchronization. These values are in microseconds.
+
+| Policy | Capacity | Send p50 (µs) | Send p95 (µs) | Queue p50 (µs) | Queue p95 (µs) |
+|---|---:|---:|---:|---:|---:|
+| wait | 0 | 8.382 [2.134, 11.532] | 2178.383 [2173.497, 2198.926] | 1.092 [0.541, 1.332] | 5.838 [4.567, 23.796] |
+| wait | 8 | 1.753 [1.502, 1.953] | 2201.840 [2169.877, 2230.132] | 4426.309 [4377.840, 4433.614] | 4744.334 [4522.545, 5047.808] |
+| wait | 64 | 0.070 [0.070, 0.100] | 2144.198 [2129.431, 2170.833] | 24216.551 [23922.871, 24377.229] | 35170.481 [34932.161, 36472.400] |
+| reject | 0 | 0.151 [0.130, 0.160] | 0.471 [0.361, 0.681] | 18.568 [6.019, 37.331] | 25.178 [20.556, 99.005] |
+| reject | 8 | 0.100 [0.070, 0.111] | 0.511 [0.350, 0.781] | 2310.990 [2244.369, 2349.963] | 4507.866 [4418.602, 4598.369] |
+| reject | 64 | 0.070 [0.070, 0.070] | 0.200 [0.160, 0.381] | 17724.294 [17556.861, 29888.458] | 35212.140 [34811.754, 47357.447] |
+
+Total latency starts at the individual offer and ends at successful completion. Percentiles are computed per trial before aggregation.
+
+| Policy | Capacity | Total p50 (ms) | Total p95 (ms) |
+|---|---:|---:|---:|
+| wait | 0 | 2.209 [2.189, 2.240] | 4.404 [4.363, 4.719] |
+| wait | 8 | 6.669 [6.622, 6.784] | 8.945 [8.817, 9.165] |
+| wait | 64 | 26.350 [26.098, 26.556] | 39.377 [39.226, 40.139] |
+| reject | 0 | 2.273 [2.228, 2.324] | 2.308 [2.264, 2.352] |
+| reject | 8 | 4.490 [4.405, 4.528] | 6.692 [6.619, 6.874] |
+| reject | 64 | 19.905 [19.726, 32.089] | 37.446 [36.971, 49.522] |
+
+Waiting completed all 96 jobs in similar batch times across capacities while a larger buffer shifted delay into the queue. Immediate rejection at capacity zero yielded only four successes and 92 rejections. Its low p95 describes those four survivors. Admission counts can vary with scheduling. This bounded timer experiment measures neither real I/O nor sustained throughput.

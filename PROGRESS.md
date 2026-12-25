@@ -209,3 +209,36 @@ BenchmarkCounter/P4/channel-9       	     808	    501604 ns/op	  19936049 inc/s	
 PASS
 ok  	github.com/babyplug/GoScope/cmd/counter	20.682s
 ```
+
+## G05 · GC & Heap Retention Lab · 2026-12-25
+
+Stacked on [PR #4](https://github.com/babyplug/GoScope/pull/4) at 21d997a6817c60e7de337ca2b7523fa654a95250. Go 1.24.4 linux/amd64. Each comparison starts two fresh children sequentially, each with a 30-second timeout and a single 8 MiB source. The parent waits for each child and compares all 64 bytes. Both slices have length and capacity 64. Only the subslice aliases its source.
+
+All five packages passed go test -count=1 ./..., go vet ./... and go test -race -count=3 ./... . All five CLI demos passed. The three retention tests check aliasing by mutation, the real child process protocol, readable gzip profiles, no overwrites, file cleanup, pre-cancellation and invalid mode handling. No fixed heap delta is required.
+
+### Five independent comparisons without profiling
+
+Built with `go build -buildvcs=false -o ../retention ./cmd/retention` and ran the binary five times. VCS stamping was disabled for the scratch build. HeapAlloc in bytes was measured after baseline GC and again after two forced collections. All five comparisons returned equal data.
+
+| Run | Slice before | Slice after | Slice delta | Copy before | Copy after | Copy delta |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 143,616 | 8,532,224 | 8,388,608 | 138,112 | 143,424 | 5,312 |
+| 2 | 143,520 | 8,532,224 | 8,388,704 | 138,272 | 143,584 | 5,312 |
+| 3 | 143,200 | 8,537,152 | 8,393,952 | 143,296 | 143,360 | 64 |
+| 4 | 137,888 | 8,526,496 | 8,388,608 | 138,432 | 143,760 | 5,328 |
+| 5 | 137,952 | 8,531,808 | 8,393,856 | 138,272 | 143,696 | 5,424 |
+
+Slice median delta was 8,388,704 bytes.
+
+Copy median delta was 5,312 bytes.
+
+### Separate profile run
+
+Ran the same binary with -profiles and inspected both files with go tool pprof -top -unit=bytes -nodefraction=0 for each sample index. The CLI recorded slice 138,432 → 8,532,288 bytes and copy 138,272 → 143,584 bytes. HeapAlloc was read before profile writing. runtime.KeepAlive follows profile completion.
+
+| main.create sampled attribution | inuse_space | alloc_space |
+|---|---:|---:|
+| Slice | 8,388,608 B | 8,388,608 B |
+| Copy | No entry | 8,388,608 B |
+
+Both variants allocated the large source. Only the subslice retained it in this profile. A missing sample does not imply zero live memory. The small copy may be unsampled. HeapAlloc includes other Go allocations and can vary with GC and runtime activity. Neither metric measures OS RSS. README.md includes a Thai prediction exercise and reproduction commands.

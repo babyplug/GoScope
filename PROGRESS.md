@@ -555,3 +555,47 @@ go test -run '^$' -gcflags='-m=2 -l' ./cmd/escape
 - Retained: record.go:45 reports an escaping literal with a flow through the store at line 47. The inlined benchmark site at record_test.go:69 also reports an escape. The slots parameter at record.go:42 does not escape, which is distinct from the records referenced by its elements. Both builds measured 64 allocations × 24 bytes per batch.
 
 Inlining also affects checksum and batch function calls. Timing differences cannot be attributed solely to heap allocation. Compiler diagnostics and optimizer decisions are version- and context-dependent.
+
+<a id="g13"></a>
+
+## G13 · Cache Locality Lab · 2026-12-25
+
+Stacked on [PR #12](https://github.com/babyplug/GoScope/pull/12) at fc0c578795019502b7ccf35264d94f2ba469804a. [Thai guide](docs/G13-cache-locality.md). Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, NumCPU 9, GOMAXPROCS 9. Sequential scans, no parallel benchmark workers.
+
+```sh
+go version
+go env GOOS GOARCH GOFLAGS
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go run ./cmd/scan
+go test -run '^$' -bench '^BenchmarkScan$' -benchmem -benchtime=300ms -count=5 ./cmd/scan
+```
+
+One operation traverses one layout in increasing index order. Count sums only Count. All sums Count + ID + 1 for true flags and Count + ID otherwise. The CLI returned identical checksums across all three layouts for each workload.
+
+| Rows | Count | All |
+|---:|---:|---:|
+| 1,024 | 524,800 | 655,702 |
+| 1,000,000 | 500,000,500,000 | 500,128,327,190 |
+
+Dataset generation and a reference check precede timing. Each timed loop includes scan invocation and accumulation. The accumulated checksum is checked after stopping the timer. B/dataset uses element sizes on this architecture and includes struct padding but excludes slice headers and allocator overhead. B/op measures allocations during a scan. Each ns/item sample divides elapsed nanoseconds by iterations and row count.
+
+All 13 packages passed tests, vet and three race runs. Tests cover empty input, field order, the byte rollover at 256, both benchmark sizes and independent closed-form checksums. The focused benchmark ran separately from race detection. All 60 samples reported 0 B/op and 0 allocs/op during the scan.
+
+| Rows | Layout | Work | B/dataset | ns/item median [min, max], 5 runs | B/op | allocs/op |
+|---:|---|---|---:|---:|---:|---:|
+| 1,024 | poor | count | 24,576 | 0.4775 [0.3296, 0.5460] | 0 | 0 |
+| 1,024 | poor | all | 24,576 | 0.9771 [0.9294, 1.2800] | 0 | 0 |
+| 1,024 | well | count | 16,384 | 0.6541 [0.6172, 0.7209] | 0 | 0 |
+| 1,024 | well | all | 16,384 | 0.6656 [0.6154, 0.7300] | 0 | 0 |
+| 1,024 | columns | count | 10,240 | 0.6601 [0.6434, 0.7504] | 0 | 0 |
+| 1,024 | columns | all | 10,240 | 1.0260 [0.9626, 1.0520] | 0 | 0 |
+| 1,000,000 | poor | count | 24,000,000 | 0.8181 [0.7490, 1.1350] | 0 | 0 |
+| 1,000,000 | poor | all | 24,000,000 | 1.1440 [1.0550, 1.5940] | 0 | 0 |
+| 1,000,000 | well | count | 16,000,000 | 0.7208 [0.6238, 0.8067] | 0 | 0 |
+| 1,000,000 | well | all | 16,000,000 | 0.6915 [0.6440, 0.9195] | 0 | 0 |
+| 1,000,000 | columns | count | 10,000,000 | 0.6196 [0.6156, 0.7609] | 0 | 0 |
+| 1,000,000 | columns | all | 10,000,000 | 0.8882 [0.8511, 0.9464] | 0 | 0 |
+
+On this amd64 build the two AoS layouts use 24 and 16 bytes per row. SoA uses 10 across the three backing arrays, with an 8-byte Count stride. At one million rows, columns had the lowest Count-only median, while reordered structs had the lowest all-field median. At 1,024 rows the original struct had the lowest Count-only median. Some ranges overlap. Repeated scans reuse the same data, with no cache flush or hardware performance counters. Timings alone cannot determine cache misses or actual memory traffic.

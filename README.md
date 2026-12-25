@@ -201,3 +201,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G12 · Escape Analysis Lab
 
 คืน `*Record` แล้วต้องจอง heap ทุกครั้งไหม? [เทียบการคืนค่า การอ่าน pointer ทันที และการเก็บ pointer ข้ามรอบใน `cmd/escape`](docs/G12-escape.md)
+
+## G13 · Cache Locality Lab
+
+ถ้าอ่านเฉพาะ `Count` จากหนึ่งล้านรายการ การจัดฟิลด์ใหม่กับการแยกคอลัมน์ให้ผลต่างกันแค่ไหน? [ลองรัน `cmd/scan` แล้วเทียบกับการอ่านครบสามฟิลด์](docs/G13-cache-locality.md)

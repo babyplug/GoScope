@@ -26,3 +26,63 @@ GOARCH=386 go run -exec qemu-i386 ./cmd/layout
 | linux/386 | 10 + 3 + 3 = 16 | 10 + 0 + 2 = 12 | 4,000,000 |
 
 Both layouts matched reflect.Type.Size() on both targets. Array sizes are calculated, not allocated.
+
+## G02 · Slice Allocation Lab · 2026-12-25
+
+Stacked on [G01 #1](https://github.com/babyplug/GoScope/pull/1) at 4a31afc571fcae8fe1a337cd1f9d64a6d9704b73. Added cmd/slices in the same module with no external dependencies. Go 1.24.4 on linux/amd64 passed the following checks.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go run ./cmd/layout
+go run ./cmd/slices -n 0
+go run ./cmd/slices -n 16
+go run ./cmd/slices -n 1024
+go test -run '^$' -bench . -benchmem -count=5 ./...
+```
+
+The tests check ordered values with and without tracing at 0, 1, 16 and 1024, including initial and final capacities and each append. No growth factor or timing threshold is assumed. The benchmark stores each result in a package sink and skips trace recording. Each operation builds a fresh slice. Results include the trace guard and sink assignment and may vary with the toolchain, hardware and host load.
+
+### Five runs per case
+
+```text
+PASS
+ok  	github.com/babyplug/GoScope/cmd/layout	0.003s
+goos: linux
+goarch: amd64
+pkg: github.com/babyplug/GoScope/cmd/slices
+cpu: AMD EPYC 9V74 80-Core Processor
+BenchmarkAppend/nil/n=0-9         	616471402	         2.053 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppend/nil/n=0-9         	615508328	         1.913 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppend/nil/n=0-9         	614685657	         2.283 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppend/nil/n=0-9         	622705388	         2.162 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppend/nil/n=0-9         	620994732	         1.947 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppend/make/n=0-9        	285728238	         4.265 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppend/make/n=0-9        	278447253	         4.412 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppend/make/n=0-9        	246535935	         4.599 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppend/make/n=0-9        	243908776	         4.895 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppend/make/n=0-9        	275744296	         4.684 ns/op	       0 B/op	       0 allocs/op
+BenchmarkAppend/nil/n=16-9        	 5767788	       213.7 ns/op	     248 B/op	       5 allocs/op
+BenchmarkAppend/nil/n=16-9        	 7546161	       157.0 ns/op	     248 B/op	       5 allocs/op
+BenchmarkAppend/nil/n=16-9        	 7382739	       158.2 ns/op	     248 B/op	       5 allocs/op
+BenchmarkAppend/nil/n=16-9        	 7974193	       159.7 ns/op	     248 B/op	       5 allocs/op
+BenchmarkAppend/nil/n=16-9        	 7554682	       174.1 ns/op	     248 B/op	       5 allocs/op
+BenchmarkAppend/make/n=16-9       	21727515	        54.87 ns/op	     128 B/op	       1 allocs/op
+BenchmarkAppend/make/n=16-9       	25891420	        55.33 ns/op	     128 B/op	       1 allocs/op
+BenchmarkAppend/make/n=16-9       	23192205	        48.93 ns/op	     128 B/op	       1 allocs/op
+BenchmarkAppend/make/n=16-9       	25925541	        52.42 ns/op	     128 B/op	       1 allocs/op
+BenchmarkAppend/make/n=16-9       	24887007	        52.32 ns/op	     128 B/op	       1 allocs/op
+BenchmarkAppend/nil/n=1024-9      	  166267	      6199 ns/op	   25208 B/op	      12 allocs/op
+BenchmarkAppend/nil/n=1024-9      	  170497	      7428 ns/op	   25208 B/op	      12 allocs/op
+BenchmarkAppend/nil/n=1024-9      	  213676	      6287 ns/op	   25208 B/op	      12 allocs/op
+BenchmarkAppend/nil/n=1024-9      	  188796	      6381 ns/op	   25208 B/op	      12 allocs/op
+BenchmarkAppend/nil/n=1024-9      	  201098	      8867 ns/op	   25208 B/op	      12 allocs/op
+BenchmarkAppend/make/n=1024-9     	  535657	      2939 ns/op	    8192 B/op	       1 allocs/op
+BenchmarkAppend/make/n=1024-9     	  506802	      2413 ns/op	    8192 B/op	       1 allocs/op
+BenchmarkAppend/make/n=1024-9     	  493585	      2946 ns/op	    8192 B/op	       1 allocs/op
+BenchmarkAppend/make/n=1024-9     	  492970	      3185 ns/op	    8192 B/op	       1 allocs/op
+BenchmarkAppend/make/n=1024-9     	  512985	      2982 ns/op	    8192 B/op	       1 allocs/op
+PASS
+ok  	github.com/babyplug/GoScope/cmd/slices	43.966s
+```

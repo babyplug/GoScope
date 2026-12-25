@@ -242,3 +242,47 @@ Ran the same binary with -profiles and inspected both files with go tool pprof -
 | Copy | No entry | 8,388,608 B |
 
 Both variants allocated the large source. Only the subslice retained it in this profile. A missing sample does not imply zero live memory. The small copy may be unsampled. HeapAlloc includes other Go allocations and can vary with GC and runtime activity. Neither metric measures OS RSS. README.md includes a Thai prediction exercise and reproduction commands.
+
+<a id="g06"></a>
+
+## G06 · False Sharing Lab · 2026-12-25
+
+Stacked on [PR #5](https://github.com/babyplug/GoScope/pull/5) at 9a358c454231510a675859f39924a2ba4a4ee457. [Thai guide and CLI output](docs/G06-false-sharing.md). Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, initial GOMAXPROCS 9. The lab sets P to 1, 2 or 4 and restores it after each case.
+
+```sh
+go version
+go env GOOS GOARCH
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go run ./cmd/sharing -workers 8 -n 1000000 -procs 4
+go run ./cmd/sharing -workers 1 -n 0 -procs 1
+go test -run '^$' -bench . -benchmem -benchtime=10x -count=5 ./cmd/sharing
+```
+
+All six packages passed tests, vet and separate race runs. Both demos passed. Tests cover totals 0, 3, 10,003 and 1,000,000, individual slot values, counter storage, invalid inputs and GOMAXPROCS restoration. No timing thresholds.
+
+Each of the 18 cases produced five samples of ten batches each, without profiling or race instrumentation. One batch is 1,000,000 atomic increments in total. Timing includes gate release through the final join. Setup and count checks are outside the timer. Shared uses 8 B. Adjacent and padded use 8 and 128 B per worker respectively. The table summarizes the five per-batch averages and corresponding rates, rounded as printed by Go.
+
+| GOMAXPROCS / workers / layout | ns/batch median [min, max] | inc/s median [min, max] |
+|---|---:|---:|
+| P1/W1/shared | 2,345,337 [2,308,990, 2,495,000] | 426,377,958 [400,801,555, 433,089,755] |
+| P1/W1/adjacent | 2,548,774 [2,295,635, 2,998,721] | 392,345,527 [333,475,461, 435,609,319] |
+| P1/W1/padded | 2,382,533 [2,270,145, 3,056,668] | 419,721,293 [327,153,620, 440,500,458] |
+| P1/W8/shared | 2,610,238 [2,308,742, 3,022,632] | 383,106,872 [330,837,462, 433,136,220] |
+| P1/W8/adjacent | 2,455,327 [2,232,694, 2,755,336] | 407,277,694 [362,932,117, 447,889,471] |
+| P1/W8/padded | 2,755,884 [2,395,436, 5,526,305] | 362,859,975 [180,952,728, 417,460,555] |
+| P2/W1/shared | 2,319,932 [2,238,756, 2,517,090] | 431,047,210 [397,284,102, 446,676,656] |
+| P2/W1/adjacent | 2,456,760 [2,224,715, 2,586,311] | 407,040,216 [386,651,148, 449,495,839] |
+| P2/W1/padded | 2,500,349 [2,315,957, 2,941,518] | 399,944,152 [339,960,558, 431,787,002] |
+| P2/W8/shared | 5,793,347 [3,871,252, 6,992,670] | 172,611,797 [143,006,889, 258,314,364] |
+| P2/W8/adjacent | 4,358,452 [3,706,848, 7,177,455] | 229,439,260 [139,325,153, 269,770,990] |
+| P2/W8/padded | 1,226,981 [1,141,980, 1,245,374] | 815,008,479 [802,971,702, 875,672,462] |
+| P4/W1/shared | 2,318,095 [2,129,812, 2,520,009] | 431,388,686 [396,823,917, 469,524,988] |
+| P4/W1/adjacent | 2,636,489 [2,217,208, 2,913,378] | 379,292,338 [343,244,201, 451,017,636] |
+| P4/W1/padded | 2,278,157 [2,258,229, 2,560,083] | 438,951,252 [390,612,305, 442,824,867] |
+| P4/W8/shared | 8,872,936 [6,440,287, 11,463,379] | 112,702,273 [87,234,314, 155,272,574] |
+| P4/W8/adjacent | 9,584,735 [7,059,586, 11,941,574] | 104,332,568 [83,741,051, 141,651,374] |
+| P4/W8/padded | 975,594 [664,485, 1,381,230] | 1,025,016,974 [723,992,593, 1,504,924,640] |
+
+With eight workers the padded layout had lower median time than adjacent at P2 and P4 but higher at P1. Single-worker ranges overlap at each P. The 128 B stride is experimental. CPU placement, alignment to cache lines and cache misses were not measured.

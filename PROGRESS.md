@@ -86,3 +86,37 @@ BenchmarkAppend/make/n=1024-9     	  512985	      2982 ns/op	    8192 B/op	     
 PASS
 ok  	github.com/babyplug/GoScope/cmd/slices	43.966s
 ```
+
+## G03 · Cancellation & Goroutine Leak Lab · 2026-12-25
+
+Stacked on [G02 #2](https://github.com/babyplug/GoScope/pull/2) at e663ef5f08285930249aabc63762c649e04f0602. Added cmd/cancel using only the standard library. Existing lab code and go.mod are unchanged.
+
+Go 1.24.4 linux/amd64 passed the following commands.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -race -shuffle=on -count=100 -timeout=60s ./cmd/cancel
+go run ./cmd/layout
+go run ./cmd/slices -n 16
+go run ./cmd/cancel
+```
+
+The five focused tests cover explicit cancellation, plain send and drain, deadline expiry without a receiver, normal delivery and early subtest exit. A separate temporary copy injected t.Fatal after the failed second send probe in both modes. Both subtests failed intentionally and the parent verified each done channel was already closed upon return. The injected test is excluded from the project.
+
+The race-enabled demo built with go build -buildvcs=false -race -o ../lab ./cmd/cancel produced identical output on 30 runs varying GOMAXPROCS from 1 to 4. VCS stamping was disabled for this standalone build because the scratch copy lacked usable Git metadata.
+
+```text
+Plain send
+received=1; consumer stopped
+item 2: no receiver
+cancel alone cannot release a plain send; cleanup drains the stream
+joined: sent=3 err=<nil>
+Cancel-aware select
+received=1; consumer stopped
+item 2: no receiver
+joined: sent=1 err=context canceled
+```
+
+The probe verifies no receiver was ready at that point. It cannot identify the scheduler state. The plain-send cleanup assumes a finite stream. The deadline case waits for the context signal and makes no assertion about scheduling latency. Completion checks apply to the producers started by this lab.

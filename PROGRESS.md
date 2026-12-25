@@ -286,3 +286,48 @@ Each of the 18 cases produced five samples of ten batches each, without profilin
 | P4/W8/padded | 975,594 [664,485, 1,381,230] | 1,025,016,974 [723,992,593, 1,504,924,640] |
 
 With eight workers the padded layout had lower median time than adjacent at P2 and P4 but higher at P1. Single-worker ranges overlap at each P. The 128 B stride is experimental. CPU placement, alignment to cache lines and cache misses were not measured.
+
+<a id="g07"></a>
+
+## G07 · Go Scheduler Lab · 2026-12-25
+
+Stacked on [PR #6](https://github.com/babyplug/GoScope/pull/6) at 7bbbee8858932de793b1c8cd843e46e42333e219. [Thai guide](docs/G07-go-scheduler.md). Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, runtime.NumCPU() 9, initial GOMAXPROCS 9. Each run restores the prior GOMAXPROCS.
+
+```sh
+go version
+go env GOOS GOARCH
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -race -run '^TestCancelDuringWait$' -count=100 ./cmd/scheduler
+go run ./cmd/scheduler
+```
+
+All seven packages passed tests, vet and race checks. The focused cancellation test also passed 100 times under the race detector. Each of four workers signals readiness while entering a select with a timer channel that never fires. Cancellation releases the workers and the runner joins them before returning. Tests cover 0, 3 and 19 jobs, including excess workers, malformed results and restoration after success and cancellation. No speed thresholds.
+
+The CLI ran 18 cases × 5 trials without race instrumentation or profiling. Each trial processed IDs 0–63 exactly once and checked all 64 results against sequential checksums. Each job does 200,000 integer steps. Wait adds a 2 ms timer before those same steps. Wall time includes gate release, dispatch, timers where applicable, checksum work, peak tracking, result sends and worker join. Queue preparation, worker creation, reference computation and verification are outside timing.
+
+P is GOMAXPROCS. Peak counts started jobs through checksum completion, including parked jobs. Each metric shows median [min, max] across five trials. Rates are 64 divided by wall seconds, rounded to whole jobs/s.
+
+| Workload | P | Workers | Wall | Jobs/s | Peak |
+|---|---:|---:|---:|---:|---:|
+| cpu | 1 | 1 | 21.075487ms [18.98569ms, 26.651638ms] | 3037 [2401, 3371] | 1 [1, 1] |
+| cpu | 1 | 4 | 22.831607ms [17.917916ms, 31.050376ms] | 2803 [2061, 3572] | 2 [1, 2] |
+| cpu | 1 | 16 | 18.910446ms [15.626514ms, 35.510346ms] | 3384 [1802, 4096] | 2 [1, 2] |
+| cpu | 2 | 1 | 16.286331ms [14.876991ms, 21.518842ms] | 3930 [2974, 4302] | 1 [1, 1] |
+| cpu | 2 | 4 | 7.154386ms [7.129107ms, 7.162859ms] | 8946 [8935, 8977] | 2 [2, 2] |
+| cpu | 2 | 16 | 7.133454ms [7.110705ms, 7.184116ms] | 8972 [8909, 9001] | 2 [2, 2] |
+| cpu | 4 | 1 | 15.651411ms [14.453762ms, 20.442661ms] | 4089 [3131, 4428] | 1 [1, 1] |
+| cpu | 4 | 4 | 3.771905ms [3.662109ms, 4.861496ms] | 16968 [13165, 17476] | 4 [4, 4] |
+| cpu | 4 | 16 | 4.348105ms [3.674743ms, 5.295838ms] | 14719 [12085, 17416] | 4 [4, 4] |
+| wait | 1 | 1 | 159.981065ms [157.834199ms, 167.23364ms] | 400 [383, 405] | 1 [1, 1] |
+| wait | 1 | 4 | 52.650607ms [50.999657ms, 55.607497ms] | 1216 [1151, 1255] | 4 [4, 4] |
+| wait | 1 | 16 | 20.130191ms [18.677491ms, 23.137156ms] | 3179 [2766, 3427] | 16 [16, 16] |
+| wait | 2 | 1 | 162.691357ms [157.483996ms, 181.086991ms] | 393 [353, 406] | 1 [1, 1] |
+| wait | 2 | 4 | 43.759758ms [42.565971ms, 46.190617ms] | 1463 [1386, 1504] | 4 [4, 4] |
+| wait | 2 | 16 | 12.78996ms [12.365354ms, 14.972243ms] | 5004 [4275, 5176] | 16 [16, 16] |
+| wait | 4 | 1 | 158.573486ms [158.124717ms, 163.757714ms] | 404 [391, 405] | 1 [1, 1] |
+| wait | 4 | 4 | 43.463063ms [39.719789ms, 45.108165ms] | 1473 [1419, 1611] | 4 [4, 4] |
+| wait | 4 | 16 | 13.059062ms [11.790708ms, 14.929695ms] | 4901 [4287, 5428] | 16 [16, 16] |
+
+At P1, wait median wall fell from 159.98 to 20.13 ms with 1 versus 16 workers. CPU ranges overlapped at P1. With four workers CPU median wall fell from 22.83 ms at P1 to 3.77 ms at P4. A high peak does not establish CPU parallelism. Timers simulate waiting and do not exercise real I/O.

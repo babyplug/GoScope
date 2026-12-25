@@ -177,3 +177,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G06 · False Sharing Lab
 
 แยกตัวนับให้แต่ละ worker แล้ว ยังต้องเว้นระยะอีกไหม? [ลองรัน `cmd/sharing` และเทียบความเร็วกับพื้นที่ที่ใช้](docs/G06-false-sharing.md)
+
+## G07 · Go Scheduler Lab
+
+ถ้า GOMAXPROCS เท่ากับ 1 การเพิ่ม worker ยังช่วยให้งานเสร็จเร็วขึ้นได้ไหม? [ทดลองกับงานคำนวณและงานที่ต้องรอใน `cmd/scheduler`](docs/G07-go-scheduler.md)

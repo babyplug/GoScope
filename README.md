@@ -241,3 +241,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G22 · Hedged Reads
 
 ถ้า replica แรกยังไม่ตอบใน 8 ms การส่งคำขอสำรองช่วยลด p99 เท่าไร และเพิ่มงานให้ระบบกี่ครั้ง? [ลองรับผลสำเร็จแรกและยกเลิกงานที่เหลือด้วย `cmd/hedge`](docs/G22-hedged-reads.md)
+
+## G23 · Coordinated Omission
+
+ทำไม server หยุด 500 ms แต่รายงาน p99 ได้แค่ 5 ms? [ตาม ID ที่หายจากรอบส่งและเทียบเวลารอคิวด้วย `cmd/omission`](docs/G23-coordinated-omission.md)

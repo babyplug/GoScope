@@ -1104,3 +1104,45 @@ body reused=5/5 status=200 body=verified
 ```
 
 The first response byte can precede header completion. First-to-EOF includes Do-return-to-EOF. Intervals overlap and independently summarized medians do not add up to total latency. EOF is recorded after ReadAll and before Close. Loopback IP excludes DNS and TLS. These local timings include scheduling and tracing overhead.
+
+## G25 · Slow Reader · 2026-12-26
+
+Stacked on [G24 #25](https://github.com/babyplug/GoScope/pull/25) at 619e3f0fcce256d1cbbdaeaa129aa11bc2558811. [Thai walkthrough](docs/G25-slow-reader.md). All 25 packages passed tests, vet and three race runs. The focused suite covers a partial net.Pipe write interrupted by an expired deadline, cancellation after a flushed prefix, short writes, flush errors and exact fast-reader payloads.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/slowreader
+go test -race -shuffle=on -count=20 -timeout=90s ./cmd/slowreader
+go run -race ./cmd/slowreader
+go build -o ../slowreader ./cmd/slowreader
+../slowreader
+```
+
+AMD EPYC 9V74 80-Core Processor, normal build. Each trial uses one fresh local TCP connection, keep-alive disabled and a single absolute write deadline. Fast readers check the full 1 MiB body through EOF. Slow readers validate the first 20 KiB and close early. Handler duration covers socket setup through the final write or flush outcome.
+
+```text
+go1.24.4 linux/amd64 P=9 | HTTP/1.1 loopback payload=1048576 requested SO_SNDBUF=16384 flush per chunk
+slow reader: 20 x 1024 B, wait 5ms before each | 5 trials median [min,max]
+slow=false chunk=1024 deadline=2s outcomes=map[complete/complete:5]
+  accepted=1048576 [1048576,1048576] read=1048576 [1048576,1048576] handler=6.94ms [4.134ms,7.569ms]
+  active after Body.Close=0 [0,0] after join=0 [0,0]
+slow=true chunk=1024 deadline=1s outcomes=map[flush/disconnected:5]
+  accepted=140288 [133120,140288] read=20480 [20480,20480] handler=109.172ms [105.281ms,111.568ms]
+  active after Body.Close=1 [1,1] after join=0 [0,0]
+slow=true chunk=1024 deadline=40ms outcomes=map[flush/timeout:5]
+  accepted=88064 [71680,136192] read=20480 [20480,20480] handler=40.49ms [40.086ms,40.979ms]
+  active after Body.Close=0 [0,0] after join=0 [0,0]
+slow=false chunk=32768 deadline=2s outcomes=map[complete/complete:5]
+  accepted=1048576 [1048576,1048576] read=1048576 [1048576,1048576] handler=4.319ms [1.661ms,7.925ms]
+  active after Body.Close=0 [0,0] after join=0 [0,0]
+slow=true chunk=32768 deadline=1s outcomes=map[write/disconnected:5]
+  accepted=151040 [151040,183808] read=20480 [20480,20480] handler=106.478ms [105.409ms,107.349ms]
+  active after Body.Close=1 [1,1] after join=0 [0,0]
+slow=true chunk=32768 deadline=40ms outcomes=map[write/timeout:5]
+  accepted=98304 [98304,183808] read=20480 [20480,20480] handler=40.911ms [40.671ms,41.125ms]
+  active after Body.Close=0 [0,0] after join=0 [0,0]
+```
+
+Accepted bytes sum the counts from ResponseWriter.Write including partial writes. Flush does not confirm application delivery. A handler still active immediately after Body.Close may be reacting to the disconnect. All 30 trials reached zero active handlers after server shutdown. TCP buffering, scheduling and disconnect errors vary by host.

@@ -862,3 +862,37 @@ retry calls=2 [2,2]
 ```
 
 Timing uses fresh caches, a 5 ms simulated load and a 1 ms deadline for the short waiters. Each p95 is nearest rank within one outcome in one trial. Only nonempty trials contribute to the p95 summary. Some late naive requests hit the cache. The retry success has only one observation per trial. These local measurements cannot predict production tail latency.
+
+## G19 · Retry Amplification · 2026-12-26
+
+Stacked on [G18 #19](https://github.com/babyplug/GoScope/pull/19) at 0a70fbf7f137f5dd817188348e0a3cecb483179e. [Thai guide](docs/G19-retry-amplification.md). Local standard-library simulation with three attempts including the first. Only temporary failures are retried. Counts are per request, with a fresh budget on each nested invocation.
+
+Go 1.24.4 linux/amd64 passed tests, vet and three race runs across 19 packages. Focused tests cover all 27 recovery points, exhaustion, wrapped errors, permanent failures, cancellation and deadline stops. The compiled CLI rejected 28 as out of range.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 ./cmd/retry
+go test -race -shuffle=on -count=20 ./cmd/retry
+go run ./cmd/retry
+go run ./cmd/retry -recover-at 3
+```
+
+Default output
+
+```text
+scenario       retry   gateway service client origin result
+always-fail    every         3       9     27     27 origin unavailable
+always-fail    client        1       1      3      3 origin unavailable
+recover-10     every         2       4     10     10 success
+recover-10     client        1       1      3      3 origin unavailable
+permanent      every         1       1      1      1 invalid request
+permanent      client        1       1      1      1 invalid request
+cancel-2       every         1       1      2      2 context canceled
+cancel-2       client        1       1      2      2 context canceled
+expired        every         0       0      0      0 context deadline exceeded
+expired        client        0       0      0      0 context deadline exceeded
+```
+
+With recovery on call 3 both policies succeed with 1, 1, 3 layer attempts. On call 4 only the nested policy succeeds, with 1, 2, 4 attempts. Recovery follows call index, without network I/O or elapsed-time claims.

@@ -896,3 +896,63 @@ expired        client        0       0      0      0 context deadline exceeded
 ```
 
 With recovery on call 3 both policies succeed with 1, 1, 3 layer attempts. On call 4 only the nested policy succeeds, with 1, 2, 4 attempts. Recovery follows call index, without network I/O or elapsed-time claims.
+
+## G20 · Deadline Budget · 2026-12-26
+
+Stacked on [G19 #20](https://github.com/babyplug/GoScope/pull/20) at ea5b975c547db59bbb3a1881cb23a7dd118275b7. [Thai walkthrough](docs/G20-deadline-budget.md). All 20 packages passed tests, vet and three race runs. The compiled command produced identical logical output at P=9 and P=1.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=60s ./cmd/deadline
+go test -race -shuffle=on -count=20 -timeout=60s ./cmd/deadline
+go run ./cmd/deadline
+go run ./cmd/deadline -timing
+```
+
+The logical clock advances in 10 ms units. Normal work takes 90/80/30 ms. Slow stock takes 250 ms. Explicit cancellation occurs at 120 ms. Ties favor the deadline. Late counts include only units started after the caller returned and completed successfully. The detached baseline waits for that return signal before continuing. The harness joins every worker.
+
+```text
+Logical clock | API 300ms | one unit 10ms | remaining / stage budget / completed / late
+normal independent caller=ok worker=ok late=0
+  stock   300ms / 300ms /  9 /  0  ok
+  price   210ms / 300ms /  8 /  0  ok
+  combine 130ms / 300ms /  3 /  0  ok
+normal parent      caller=ok worker=ok late=0
+  stock   300ms / 300ms /  9 /  0  ok
+  price   210ms / 210ms /  8 /  0  ok
+  combine 130ms / 130ms /  3 /  0  ok
+normal capped      caller=ok worker=ok late=0
+  stock   300ms / 150ms /  9 /  0  ok
+  price   210ms / 100ms /  8 /  0  ok
+  combine 130ms /  50ms /  3 /  0  ok
+slow independent caller=context deadline exceeded worker=ok late=6
+  stock   300ms / 300ms / 25 /  0  ok
+  price    50ms / 300ms /  8 /  3  ok
+  combine    0s / 300ms /  3 /  3  ok
+slow parent      caller=context deadline exceeded worker=context deadline exceeded late=0
+  stock   300ms / 300ms / 25 /  0  ok
+  price    50ms /  50ms /  4 /  0  context deadline exceeded
+slow capped      caller=context deadline exceeded worker=context deadline exceeded late=0
+  stock   300ms / 150ms / 14 /  0  context deadline exceeded
+cancel independent caller=context canceled worker=ok late=8
+  stock   300ms / 300ms /  9 /  0  ok
+  price   210ms / 300ms /  8 /  5  ok
+  combine 130ms / 300ms /  3 /  3  ok
+cancel parent      caller=context canceled worker=context canceled late=0
+  stock   300ms / 300ms /  9 /  0  ok
+  price   210ms / 210ms /  2 /  0  context canceled
+cancel capped      caller=context canceled worker=context canceled late=0
+  stock   300ms / 150ms /  9 /  0  ok
+  price   210ms / 100ms /  2 /  0  context canceled
+```
+
+Separate local timer run on AMD EPYC 9V74 80-Core Processor. Caller and joined durations share the same start. Capped stages use 150/100/50 ms limits. Timer scheduling can shift both durations and unit counts. These measurements are descriptive and have no speed thresholds.
+
+```text
+go1.24.4 linux/amd64 P=9 slow stock, 5 trials, median [min,max]
+independent caller=300.76ms [300.25ms,301.043ms] joined=370.035ms [368.022ms,371.05ms] late=6 [6,6] outcomes=map[context deadline exceeded:5]
+parent      caller=300.527ms [300.111ms,301.198ms] joined=300.528ms [300.112ms,301.198ms] late=0 [0,0] outcomes=map[context deadline exceeded:5]
+capped      caller=150.722ms [150.364ms,151.134ms] joined=150.722ms [150.365ms,151.135ms] late=0 [0,0] outcomes=map[context deadline exceeded:5]
+```

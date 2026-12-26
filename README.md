@@ -253,3 +253,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G25 · Slow Reader
 
 ถ้า client อ่านไปแค่ 20 KiB ทำไม server จึงเขียนได้เกิน 100 KiB และตอนปิด client ยังมี handler ทำงานอยู่? [ทดลองเปลี่ยน chunk และ write deadline ด้วย `cmd/slowreader`](docs/G25-slow-reader.md)
+
+## G26 · Circuit Breaker
+
+เมื่อครบเวลาพักแล้วมี 4 คำขอเข้ามาพร้อมกัน จะยอมให้กี่คำขอไปทดสอบปลายทาง? [ปรับโควตา probe และตามผลที่กลับมาช้าด้วย `cmd/breaker`](docs/G26-circuit-breaker.md)

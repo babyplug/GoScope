@@ -956,3 +956,36 @@ independent caller=300.76ms [300.25ms,301.043ms] joined=370.035ms [368.022ms,371
 parent      caller=300.527ms [300.111ms,301.198ms] joined=300.528ms [300.112ms,301.198ms] late=0 [0,0] outcomes=map[context deadline exceeded:5]
 capped      caller=150.722ms [150.364ms,151.134ms] joined=150.722ms [150.365ms,151.135ms] late=0 [0,0] outcomes=map[context deadline exceeded:5]
 ```
+
+## G21 · Fan-out Tail Latency · 2026-12-26
+
+Stacked on [G20 #21](https://github.com/babyplug/GoScope/pull/21) at b4aa130d7dc351c5d645d898c511f147baa1fc04. [Thai walkthrough](docs/G21-fanout-tail-latency.md). Go 1.24.4 linux/amd64 passed tests, vet and three race runs for all 21 packages.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -run 'Test(MaxBeforeRank|Ranks|Invalid|Seed)$' -shuffle=on -count=100 ./cmd/fanout
+go test -race -shuffle=on -count=5 ./cmd/fanout
+go run ./cmd/fanout
+go run ./cmd/fanout -seed 101
+```
+
+The model starts all calls together and waits for every successful response. Request latency is the row maximum. Each trial uses the same endpoint prefixes at all widths. Alignment preserves every endpoint's latency multiset while matching its slow rows to endpoint 1. Each endpoint is summarized separately. Nearest ranks are computed within each trial before taking medians and ranges across seeds 21–25.
+
+```text
+MODELED ms | 5 trials | first seed 21 (+1/trial) | median [min,max]
+Each trial: 10000 requests, 10000 observations per endpoint, slow >= 100 ms
+Each endpoint in both modes: p50=20 p99=149 slow=200/10000
+mode           N   calls request p50     request p99      slow requests
+independent    1   10000 20 [20,20]      149 [149,149]    200 [200,200]
+independent    5   50000 27 [27,27]      189 [189,189]    962 [958,972]
+independent   20  200000 29 [29,29]      197 [197,197]    3312 [3270,3340]
+independent   50  500000 131 [130,131]   198 [198,198]    6353 [6330,6379]
+correlated     1   10000 20 [20,20]      149 [149,149]    200 [200,200]
+correlated     5   50000 27 [27,27]      186 [186,187]    200 [200,200]
+correlated    20  200000 29 [29,29]      196 [196,196]    200 [200,200]
+correlated    50  500000 29 [29,29]      198 [198,198]    200 [200,200]
+```
+
+At width 50 the median slow counts were 6,353 and 200 despite matching request p99. With seeds 101–105 they were 6,367 and 200. These are modeled values with fixed marginal distributions. No wall-clock waits, goroutines, external services or performance thresholds are involved.

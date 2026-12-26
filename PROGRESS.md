@@ -1024,3 +1024,36 @@ hedged
 ```
 
 Extra calls include both delayed hedges and immediate fallback on early failure. Canceled attempts are distinct from canceled requests. Each metric is summarized independently. This synthetic read-only workload assumes interchangeable replicas and cooperative cancellation. No live services or speed assertions.
+
+## G23 · Coordinated Omission · 2026-12-26
+
+Stacked on [G22 #23](https://github.com/babyplug/GoScope/pull/23) at 3bfde7f77cf00473e5e76b602c6e37816b2c97f7. [Thai walkthrough](docs/G23-coordinated-omission.md). Go 1.24.4 linux/amd64 passed tests, vet and three race runs across 23 packages.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 ./cmd/omission
+go test -race -shuffle=on -count=20 ./cmd/omission
+go run ./cmd/omission
+go run ./cmd/omission -trace
+go run ./cmd/omission -capacity 16
+```
+
+Deterministic logical milliseconds. Both callers share the same offer IDs and single FIFO server. The synchronous caller may send late within a slot and skips expired slots. Open-loop admission caps outstanding work including service. Completions free capacity before simultaneous arrivals. All admitted work drains. Nearest ranks exclude unsent IDs and missed rates use all offers.
+
+```text
+MODELED ms | interval=10 service=5 pause=[2000,2500) open capacity=64
+closed offered=1000 submitted=951 completed=951 missed=49 (4.90%) sent_late=1
+  due->done   n=951 p50=5 p95=5 p99=5 max=505
+  sent->done  n=951 p50=5 p95=5 p99=5 max=505
+  sent->start n=951 p50=0 p95=0 p99=0 max=500
+  start->done n=951 p50=5 p95=5 p99=5 max=5
+open offered=1000 submitted=1000 completed=1000 missed=0 (0.00%) sent_late=0
+  due->done   n=1000 p50=5 p95=255 p99=455 max=505
+  sent->done  n=1000 p50=5 p95=255 p99=455 max=505
+  sent->start n=1000 p50=0 p95=250 p99=450 max=500
+  start->done n=1000 p50=5 p95=5 p99=5 max=5
+```
+
+Checked all 1,000 IDs per mode at capacities 64 and 16. Closed misses IDs 201–249 and sends ID 250 at 2,505 ms, five milliseconds late. Open at capacity 16 misses 35 offers (3.50%) with 965 completions and scheduled p50/p95/p99 of 5/5/460 ms. The CLI rejects zero capacity. No wall-clock trials or external I/O are used for the simulation.

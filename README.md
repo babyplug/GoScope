@@ -233,3 +233,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G20 · Deadline Budget
 
 ถ้า stock ใช้ไป 250 จาก 300 ms แล้ว price ได้เวลาใหม่อีก 300 ms ใครยังทำงานอยู่ตอนผู้เรียกเลิกรอ? [ลองส่ง deadline ต่อและจำกัดเวลารายขั้นด้วย `cmd/deadline`](docs/G20-deadline-budget.md)
+
+## G21 · Fan-out Tail Latency
+
+เมื่อรอครบ 50 ปลายทาง ทำไม p99 เท่ากันแต่จำนวนคำขอที่ช้าอาจต่างกันกว่า 30 เท่า? [ลองจัดช่วงช้าให้ตรงกันด้วย `cmd/fanout`](docs/G21-fanout-tail-latency.md)

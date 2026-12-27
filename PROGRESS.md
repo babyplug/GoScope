@@ -1212,3 +1212,50 @@ burst=32 gap=10ms batches=2 [2,2] mean size=32 [32,32]
 ```
 
 Timer callbacks can run later than the target. These are local observations without latency assertions. A partial batch reserves one of two slots. Saturation rejects new work. Closing stops admission, dispatches pending items and joins callbacks and workers. The synthetic lookup honors its one-second context timeout.
+
+## G28 · Lock Contention Profiles · 2026-12-27
+
+Based on integrated main at da0ce985335b46d689b47c001e4434ce6085b6f5 after #28 merged. The G01–G27 source tree matched 3e0dcec0226f587d33e9962dfa7ed58888975681. See [Thai lab and capture commands](docs/G28-lock-contention.md).
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=45s ./cmd/contention
+go test -race -shuffle=on -count=30 -cpu=1,4,9 -timeout=90s ./cmd/contention
+export GOMAXPROCS=4
+out=$(mktemp -d)
+go build -trimpath -buildvcs=false -o "$out/contention" ./cmd/contention
+"$out/contention"
+go test ./cmd/contention -run '^$' -bench '^BenchmarkBatch$' -benchmem -benchtime=3x -count=1 -timeout=45s
+```
+
+All 28 packages passed. Each trial checks the full 4 MiB of output, count and center-pixel sum against serial execution. Static stripes and a shared start gate keep the worker count and lock acquisitions fixed. Input arrays are copied by value. Indexed writes and integer accumulation under the mutex are independent of completion order. Tests cover the filter response, uneven workloads, concurrent input reuse and independent result storage.
+
+Unprofiled alternating order, five runs per variant. Separate fixed-iteration benchmark below.
+
+```text
+go1.24.4 linux/amd64 GOMAXPROCS=4 workers=16 rows=32768
+inside median=65.900731ms range=[65.519679ms,69.883586ms] trials=5
+outside median=19.974613ms range=[17.471996ms,22.946204ms] trials=5
+matched serial output count=32768 sum=4257588 (center pixels)
+goos: linux
+goarch: amd64
+pkg: github.com/babyplug/GoScope/cmd/contention
+cpu: INTEL(R) XEON(R) PLATINUM 8573C
+BenchmarkBatch/inside-4         	       3	  72947596 ns/op	  57.50 MB/s	 4204128 B/op	      66 allocs/op
+BenchmarkBatch/outside-4        	       3	  25012473 ns/op	 167.69 MB/s	 4201242 B/op	      37 allocs/op
+PASS
+ok  	github.com/babyplug/GoScope/cmd/contention	0.464s
+```
+
+Four independent processes, one batch each, mutex fraction 1 or block rate 1. Selected flat delay from `go tool pprof -top -sample_index=delay -nodefraction=0` in milliseconds.
+
+| Variant | Mutex Unlock | Block Lock | Block WaitGroup.Wait | Block chanrecv1 |
+|---|---:|---:|---:|---:|
+| inside | 1053.02 | 755.52 | 69.19 | 0.61 |
+| outside | 78.81 | 143.52 | 29.98 | 2.51 |
+
+Mutex attributes cumulative waiter delay to the releasing stack. Block records the waiting stack. Concurrent waits overlap and instrumentation affects scheduling. These observations are machine-specific. The delivery ZIP includes the four profiles and top reports separately from the source tree.
+
+Archive check: compare extracted GoScope files against the staged tree including PROGRESS.md, rerun all package tests and the CLI, and read all four profiles with pprof against the rebuilt binary.

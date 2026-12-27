@@ -261,3 +261,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G27 · Micro-batching
 
 ถ้ารวมคำขอราคาได้ครั้งละ 32 รายการ คนแรกต้องรอนานแค่ไหนเมื่อคำขอเข้ามาห่างกัน? [เทียบโหลดบางกับโหลดหนาและตามผลด้วย request ID ใน `cmd/batch`](docs/G27-micro-batching.md)
+
+## G28 · Lock Contention Profiles
+
+ทำไม `Unlock` จึงติดอันดับแรกทั้งที่คนรอเรียก `Lock`? [ย้ายงานกรองพิกเซลออกจาก mutex แล้วเทียบโปรไฟล์ผู้ถือกับผู้รอใน `cmd/contention`](docs/G28-lock-contention.md)

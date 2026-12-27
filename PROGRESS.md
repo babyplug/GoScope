@@ -2231,3 +2231,35 @@ go run -race ./cmd/httpcommit
 /prepared status=200 Content-Type=application/json X-Result=success X-Final="done" validJSON=true body="{\"ok\":true}\n"
 /prepared?fail=1 status=500 Content-Type=application/json X-Result=failure X-Final="done" validJSON=true body="{\"error\":\"final step failed\"}\n"
 ```
+
+## G51 · Short Reads · 2026-12-28
+
+Stacked on [G50 #51](https://github.com/babyplug/GoScope/pull/51) at 639f0c926c58d96b4cda6fe3606310cd91132b1a. Verified parent tree a9b212446f37c3b9b94d3a010e5324ddf5ca8961. [Thai guide](docs/G51-short-reads.md)
+
+Compare a deliberately naive single Read per field with io.ReadFull for four-byte big-endian lengths and payloads up to 64 KiB. Deliver complete frames before reporting terminal errors, reject oversized lengths before allocation and distinguish clean EOF from truncation. Tests cover every cut of a three-frame stream, data with EOF or another error, stalled readers and 16 independent decoders.
+
+All 51 packages passed tests, vet and three race runs on Go 1.24.4 linux/amd64. Focused shuffled tests and race stress passed. Normal and race demos matched byte for byte.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/shortreads
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -timeout=90s ./cmd/shortreads
+go run ./cmd/shortreads
+go run -race ./cmd/shortreads
+```
+
+```text
+naive limit=4 bodyRead=4 emitted="GoSc" err=<nil>
+full limit=4 frame="GoScope" err=EOF
+naive limit=8 bodyRead=7 emitted="" err=EOF
+full limit=8 frame="GoScope" err=EOF
+multiple limit=1 frame="A" frame="" frame="ไทย" err=EOF
+empty-stream limit=2 err=EOF
+cut-header limit=2 err=header 2/4: unexpected EOF
+cut-body limit=2 err=body 3/7: unexpected EOF
+oversize limit=4 err=frame exceeds 64 KiB: 65537 bytes
+partial+error limit=2 err=body 3/7: interrupted
+complete+error limit=2 frame="GoScope" err=interrupted
+```

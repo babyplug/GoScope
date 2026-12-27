@@ -353,3 +353,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G50 · HTTP Response Commit
 
 ทำไม handler เรียก `WriteHeader(500)` แล้ว client ยังได้ 200 พร้อม JSON สองก้อน? [ลองส่งคำขอจริงในเครื่องแล้วเทียบการเขียนก่อนรู้ผลกับการเตรียมคำตอบให้เสร็จใน `cmd/httpcommit`](docs/G50-http-response-commit.md)
+
+## G51 · Short Reads
+
+ทำไม `Read` คืน 4 ไบต์โดยไม่มี error ทั้งที่ต้องอ่าน 7 ไบต์ และทำไม EOF จึงมาพร้อมข้อมูลได้? [ลองอ่านเฟรมที่ขาดกลางทางและเฟรมสมบูรณ์ด้วย `io.ReadFull` ใน `cmd/shortreads`](docs/G51-short-reads.md)

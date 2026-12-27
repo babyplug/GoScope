@@ -647,3 +647,62 @@ Five independent CLI invocations. Each case retained all 300 caller outputs thro
 | mixed | pool-capped | 3 [3, 3] | 297 [297, 297] | 0 [0, 0] | 3 [3, 3] |
 
 In mixed runs pool-all had the lowest median time and allocation volume. Small jobs received oversized buffers 198 times per audit. The cap prevented those handoffs at the cost of rebuilding large backing arrays. Pool contents can change across Gets or GC cycles. B/op measures allocation volume and cannot establish retained heap size. No live heap profile was taken.
+
+<a id="g15"></a>
+
+## G15 · GC Tuning Lab · 2026-12-25
+
+Stacked on [PR #14](https://github.com/babyplug/GoScope/pull/14) at 0e1d8d9ba2c18286ecbd9f3fcf2ffe4755b36cce. [Thai guide](docs/G15-gc-tuning.md). Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, NumCPU 9. Child GOMAXPROCS 4 and GOMEMLIMIT 67,108,864 B (64 MiB) held fixed. The parent validates the effective GC settings reported by runtime/metrics and runtime.GOMAXPROCS.
+
+```sh
+go version
+go env GOOS GOARCH GOFLAGS
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -count=5 ./cmd/gctune
+go run ./cmd/gctune
+```
+
+### Workload and measurement
+
+Each trial pairs two fresh sequential processes with a 10 s timeout per child and 60 s overall. Starting GOGC rotates across five trials. Each child populates 128 × 64 KiB slots and performs one forced GC before the baseline snapshot. It then replaces 2,048 blocks in ring order, writing the block ID at 4 KiB intervals. This allocates 128 MiB of payload while maintaining 8 MiB of referenced block data. A change in NumForcedGC between snapshots fails the run.
+
+Timed children measure only the replacement loop and running checksum. Startup, initialization, boundary MemStats reads and final validation are outside the timer. NumGC, TotalAlloc and PauseTotalNs are differences across those snapshots. Separate sampling children read HeapAlloc at baseline and every 16 replacements (1 MiB of payload), 129 observations each. Their timings are excluded.
+
+All 15 packages passed tests, vet and three race runs. Five focused repetitions passed, including isolated child execution, environment overrides, cancellation, expired deadline, child failure, malformed JSON, live data corruption and acceptance of zero collections. All 30 CLI children verified 8,388,608 live payload bytes, checksum 2,368,576 and no forced collection during the interval.
+
+### Five trial pairs per GOGC
+
+Median [min, max] across the five trials per setting. One block is 65,536 bytes. The last column is from the separate sampling runs.
+
+| GOGC | Blocks/s | ΔNumGC | ΔTotalAlloc (B) | ΔPauseTotalNs (ns) | Sampled max HeapAlloc (B) |
+|---:|---:|---:|---:|---:|---:|
+| 50 | 109,907.4 [87,170.1, 143,590.5] | 29 [26, 31] | 134,223,504 [134,218,272, 134,223,888] | 1,933,037 [1,427,216, 2,860,426] | 13,675,296 [13,277,056, 14,194,272] |
+| 100 | 153,799.7 [144,281.8, 191,616.4] | 15 [14, 15] | 134,218,160 [134,217,920, 134,223,680] | 634,230 [520,164, 845,728] | 18,328,592 [18,127,280, 19,049,584] |
+| 200 | 152,924.9 [14,139.5, 179,301.9] | 7 [7, 7] | 134,217,936 [134,217,728, 134,223,280] | 380,463 [251,711, 1,673,119] | 26,782,352 [26,186,944, 27,236,016] |
+
+In these runs higher GOGC coincided with fewer collections and higher observed heap maxima. The 100 and 200 throughput ranges overlap. Trial 2 at GOGC 200 was unusually slow (14,139.5 blocks/s) and is included without assuming a cause. The maximum of 129 observations can miss intervening peaks and includes unswept objects. It measures neither exact peak memory nor RSS. GOMEMLIMIT is a soft runtime limit.
+
+### CLI observations
+
+```text
+go1.24.4 linux/amd64 NumCPU=9 child GOMAXPROCS=4 GOMEMLIMIT=67108864 B trials=5
+slots=128 blockBytes=65536 replacements=2048 sampleEvery=16
+GOGC trial liveB checksum blocks/s NumGC_delta TotalAlloc_delta_B PauseTotalNs_delta samples sampledMaxHeapAlloc_B
+50 1 8388608 2368576 109907.4 26 134223504 1841515 129 14194272
+100 1 8388608 2368576 153799.7 15 134218016 520164 129 19049584
+200 1 8388608 2368576 152924.9 7 134218016 330268 129 27236016
+100 2 8388608 2368576 145451.2 15 134218160 746828 129 18127280
+200 2 8388608 2368576 14139.5 7 134217728 1673119 129 26782352
+50 2 8388608 2368576 87170.1 31 134223888 2860426 129 13277056
+200 3 8388608 2368576 166008.1 7 134217824 380463 129 26186944
+50 3 8388608 2368576 143590.5 29 134223520 1933037 129 13604848
+100 3 8388608 2368576 191616.4 15 134223296 634230 129 18257424
+50 4 8388608 2368576 140200.3 29 134218272 1427216 129 13675296
+100 4 8388608 2368576 144281.8 14 134223680 845728 129 18388736
+200 4 8388608 2368576 179301.9 7 134217936 251711 129 26253136
+100 5 8388608 2368576 157463.8 15 134217920 553927 129 18328592
+200 5 8388608 2368576 123020.2 7 134223280 403120 129 26978896
+50 5 8388608 2368576 101050.9 31 134223328 2058925 129 13741360
+```

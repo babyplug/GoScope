@@ -989,3 +989,38 @@ correlated    50  500000 29 [29,29]      198 [198,198]    200 [200,200]
 ```
 
 At width 50 the median slow counts were 6,353 and 200 despite matching request p99. With seeds 101–105 they were 6,367 and 200. These are modeled values with fixed marginal distributions. No wall-clock waits, goroutines, external services or performance thresholds are involved.
+
+## G22 · Hedged Reads · 2026-12-26
+
+Stacked on [G21 #22](https://github.com/babyplug/GoScope/pull/22) at 0bb387424d4747caeb7e5cbcc21190b8f7a52787. [Thai walkthrough](docs/G22-hedged-reads.md). All 22 packages passed tests, vet and three race runs. Channel gates control the order of replies and cancellation independently of the measured trials. The coordinator returns one result, cancels in-flight work and joins its replicas.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=30s ./cmd/hedge
+go test -race -shuffle=on -count=20 -timeout=60s ./cmd/hedge
+go run -race ./cmd/hedge
+go build -o ../hedge ./cmd/hedge
+../hedge
+```
+
+Uninstrumented CLI on AMD EPYC 9V74 80-Core Processor. Each policy replays the same 1,000 precomputed replica pairs per seed, alternating policy order. Local timers simulate 2–4 ms reads, a 10% slow branch at 20–29 ms and independently sampled 2% errors. Latency starts at worker pickup and includes cleanup. Nearest ranks are calculated per trial, both for all outcomes and for the same request IDs succeeding under both policies.
+
+```text
+go1.24.4 linux/amd64 P=9 workers=32 delay=8ms | measured wall time | seeds 22..26 | median [min,max]
+primary only
+  all n=1000 [1000,1000] p50=3.543ms [3.495ms,3.601ms] p99=28.77ms [28.528ms,29.198ms]
+  paired success n=981 [975,984] p50=3.542ms [3.49ms,3.6ms] p99=29.031ms [28.722ms,29.299ms]
+  extra=0 [0,0] delayed=0 [0,0] fallback=0 [0,0]
+  requests total=1000 [1000,1000] success=981 [975,984] error=19 [16,25] cancel=0 [0,0]
+  calls total=1000 [1000,1000] success=981 [975,984] error=19 [16,25] cancel=0 [0,0]
+hedged
+  all n=1000 [1000,1000] p50=3.599ms [3.521ms,3.61ms] p99=22.016ms [16.456ms,23.971ms]
+  paired success n=981 [975,984] p50=3.581ms [3.513ms,3.596ms] p99=21.214ms [16.456ms,23.325ms]
+  extra=111 [105,130] delayed=95 [87,109] fallback=16 [15,21]
+  requests total=1000 [1000,1000] success=1000 [1000,1000] error=0 [0,0] cancel=0 [0,0]
+  calls total=1111 [1105,1130] success=1000 [1000,1001] error=18 [18,23] cancel=93 [85,108]
+```
+
+Extra calls include both delayed hedges and immediate fallback on early failure. Canceled attempts are distinct from canceled requests. Each metric is summarized independently. This synthetic read-only workload assumes interchangeable replicas and cooperative cancellation. No live services or speed assertions.

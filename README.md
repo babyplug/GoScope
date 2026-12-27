@@ -293,3 +293,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G35 · Once on Failure
 
 ถ้าโหลด config ครั้งแรกพลาดแล้วแหล่งข้อมูลกลับมาทำงาน คนถัดไปจะได้อะไร? [เทียบ sync.Once กับตัวโหลดที่รวมคำขอและลองใหม่ได้ใน `cmd/oncefailure`](docs/G35-once-on-failure.md)
+
+## G36 · Pipeline Shutdown
+
+ถ้า worker ตรงกลางพลาด ขณะที่ producer ยังส่งงานอยู่ ใครต้องปิด channel และผู้เรียกจะเห็น error ใด? [ติดตามการหยุดงานทั้ง 9 goroutine ใน `cmd/shutdown`](docs/G36-pipeline-shutdown.md)

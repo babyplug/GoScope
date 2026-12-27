@@ -1259,3 +1259,50 @@ Four independent processes, one batch each, mutex fraction 1 or block rate 1. Se
 Mutex attributes cumulative waiter delay to the releasing stack. Block records the waiting stack. Concurrent waits overlap and instrumentation affects scheduling. These observations are machine-specific. The delivery ZIP includes the four profiles and top reports separately from the source tree.
 
 Archive check: compare extracted GoScope files against the staged tree including PROGRESS.md, rerun all package tests and the CLI, and read all four profiles with pprof against the rebuilt binary.
+
+## G29 · Read-mostly Config · 2026-12-27
+
+Stacked on [G28 #29](https://github.com/babyplug/GoScope/pull/29) at efeb5e9d6fe884c2b753feb4195b5c608f0bb730. The parent tree matched c48bc343d30f2dd078abb7f87270dfd305f30e9c. See the [Thai guide](docs/G29-read-mostly-config.md).
+
+One writer publishes increasing, complete policies. Each request copies one snapshot under RLock or through one atomic.Pointer load. The four tier limits are an array of values. Tests reject mixed versions, check both copy boundaries and hold eight readers across a forced swap. Stress checks all fields, monotonic reads and final state.
+
+All 29 packages passed tests, vet and three race runs. The race build also completed the full matrix. Timings below use the ordinary build.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=60s ./cmd/readconfig
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -timeout=90s ./cmd/readconfig
+export GOMAXPROCS=4
+go run -race ./cmd/readconfig
+go run ./cmd/readconfig
+go test ./cmd/readconfig -run '^$' -bench '^BenchmarkConfig$' -benchmem -benchtime=500000x -count=5 -timeout=60s
+```
+
+Intel Xeon Platinum 8573C. Alternating order, same 8,192 reads per round and either 8 or 256 writes triggered after reader zero's first quarter. Scheduling determines overlap. Read and write costs are per-trial means over timed loops including validation for reads and policy construction for writes. Wall throughput includes coordination. Process allocation deltas use all operations as denominator.
+
+```text
+go1.24.4 linux/amd64 GOMAXPROCS=4 rounds=64 trials=5 median [min,max]
+readers=1 reads=524288 writes=512
+  rwmutex read-ns=28.673 [26.300,30.070] write-ns=618.205 [588.531,924.246] Mops/s=31.963 [30.593,35.263] B/op=0.000 [0.000,0.000] allocs/1k=0.000 [0.000,0.000]
+  atomic read-ns=10.615 [10.115,11.350] write-ns=228.336 [128.842,360.818] Mops/s=83.559 [78.536,85.423] B/op=0.047 [0.047,0.047] allocs/1k=0.976 [0.976,0.976]
+readers=8 reads=524288 writes=512
+  rwmutex read-ns=207.421 [174.135,208.074] write-ns=3383.244 [2894.635,4007.568] Mops/s=17.169 [16.265,19.662] B/op=0.000 [0.000,0.000] allocs/1k=0.000 [0.000,0.000]
+  atomic read-ns=12.311 [11.863,17.454] write-ns=371.953 [242.016,532.658] Mops/s=106.850 [64.122,123.650] B/op=0.047 [0.047,0.057] allocs/1k=0.976 [0.976,0.985]
+readers=1 reads=524288 writes=16384
+  rwmutex read-ns=37.801 [28.139,38.400] write-ns=489.483 [67.341,534.881] Mops/s=25.630 [25.352,34.771] B/op=0.000 [0.000,0.000] allocs/1k=0.000 [0.000,0.000]
+  atomic read-ns=9.445 [9.088,10.370] write-ns=65.323 [58.717,104.618] Mops/s=82.971 [62.976,84.215] B/op=1.455 [1.455,1.455] allocs/1k=30.303 [30.303,30.320]
+readers=8 reads=524288 writes=16384
+  rwmutex read-ns=280.426 [215.857,289.663] write-ns=918.376 [856.959,988.372] Mops/s=12.825 [11.964,13.713] B/op=0.000 [0.000,0.000] allocs/1k=0.000 [0.000,0.002]
+  atomic read-ns=16.334 [14.918,17.069] write-ns=126.094 [111.547,147.474] Mops/s=94.237 [90.612,95.331] B/op=1.455 [1.455,1.455] allocs/1k=30.303 [30.303,30.303]
+```
+
+Isolated serial benchmarks, five samples per method, 500,000 operations per sample. Allocation readings were identical across all five samples. Snapshot reads omit the mixed workload's validation loop.
+
+| Method | Median ns/op [min, max] | B/op | allocs/op |
+|---|---:|---:|---:|
+| rwmutex/read | 20.2 [20.11, 20.62] | 0 | 0 |
+| rwmutex/write | 42.33 [39.86, 45.37] | 0 | 0 |
+| atomic/read | 2.777 [2.764, 2.932] | 0 | 0 |
+| atomic/write | 42.9 [41.37, 45.05] | 48 | 1 |

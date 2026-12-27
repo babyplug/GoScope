@@ -2170,3 +2170,39 @@ fixed sku=ready type=<nil> err==nil=true As=false target=n/a status=200 body="ok
 broken sku=offline type=*main.lookupError err==nil=false As=true target=non-nil status=500 body="internal error\n"
 fixed sku=offline type=*main.lookupError err==nil=false As=true target=non-nil status=500 body="internal error\n"
 ```
+
+## G49 · Error Classification · 2026-12-28
+
+Stacked on [G48 #49](https://github.com/babyplug/GoScope/pull/49) at 1d55739c4f4bf76bd15e27cfa5e03807a3541bfd. Verified parent tree 9a2c716edafe9d5421437a8e476648a08cb901dc. [Thai guide](docs/G49-error-classification.md)
+
+Trace a storage sentinel and typed validation failures through repository, service and handler. Compare wrapping, text conversion, joined causes and nil. Validation takes precedence over retry. Only trees with exclusively busy sentinel leaves qualify for retry. Unknown and ambiguous cases stop. This lab reports decisions without external calls or retry execution.
+
+All 49 packages passed tests, vet and three race runs on Go 1.24.4 linux/amd64. Focused shuffled tests and race stress passed, including nested causes, matching text with distinct identity and concurrent classification. The 14 rows in the Thai guide match the demo. Normal and race demos matched byte for byte.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/errorclass
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -timeout=90s ./cmd/errorclass
+go run ./cmd/errorclass
+go run -race ./cmd/errorclass
+```
+
+```text
+case                 IsBusy   AsInvalid action
+nil                  false    false     success
+busy/wrap            true     false     retry
+busy/text            false    false     unknown
+invalid/wrap         false    true      validation
+invalid/text         false    false     unknown
+same-text            false    false     unknown
+join/nil             false    false     success
+join/busy+nil        true     false     retry
+join/busy+busy       true     false     retry
+join/busy+invalid    true     true      validation
+join/invalid+busy    true     true      validation
+join/busy+unknown    true     false     unknown
+join/nested-invalid  true     true      validation
+join/text            false    false     unknown
+```

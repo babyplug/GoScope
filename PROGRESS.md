@@ -1953,3 +1953,59 @@ malformed item=65534 byte=2353988 (one-based)
 full count=0 sum=0 lastID=0 error=array: invalid character '!' looking for beginning of value
 stream count=65533 sum=9007199258049303 lastID=9007199254806525 error=item 65534: invalid character '!' looking for beginning of value
 ```
+
+## G44 · String Assembly · 2026-12-28
+
+Stacked on [G43 #44](https://github.com/babyplug/GoScope/pull/44) at 6db2226c0a520ed0f0b26ff973ddc69ab9e4854c. Verified parent tree 4e314b5ec08bdba230a37859f4c2cbe09e58eb0a. [Thai guide](docs/G44-string-assembly.md)
+
+Compare loop concatenation, strings.Builder and per-field fmt.Fprintf for seven CSV records. Prepare fields with encoding/csv once and compare all three strings byte for byte against a whole-record csv.Writer before timing. Tests include literal expected bytes, embedded quotes, commas, CR/LF, empty fields, Unicode, long fields, seed 44 and concurrent reads.
+
+All 44 packages passed tests, vet and three race runs. Focused shuffle and race stress passed. Normal and race demos matched byte for byte.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/csvline
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -timeout=90s ./cmd/csvline
+go run ./cmd/csvline
+go run -race ./cmd/csvline
+GOMAXPROCS=4 go test ./cmd/csvline -run '^$' -bench '^BenchmarkAssembly$' -benchmem -benchtime=120ms -count=1 -timeout=120s
+```
+
+```text
+mixed fields=6 bytes=53 matched=3
+record="SKU-42,\"ชา,เย็น\",\"size \"\"L\"\"\",,\"a\nb\",50%\n"
+2x1 fields=2 bytes=4 matched=3
+2x256 fields=2 bytes=514 matched=3
+32x1 fields=32 bytes=64 matched=3
+32x256 fields=32 bytes=8224 matched=3
+8x4095 fields=8 bytes=32768 matched=3
+128x255 fields=128 bytes=32768 matched=3
+```
+
+Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, GOMAXPROCS=4. Median [min, max] per record across five trials rotating the first method. Shapes give field count × bytes per field. Both builder variants call Grow once per operation with the precomputed record size. Preparation, size calculation and checks are outside the timer. Local results only, no performance thresholds.
+
+| Shape | Method | ns/op | B/op | allocs/op |
+|---|---|---:|---:|---:|
+| mixed | concat | 202.0 [193.2, 256.6] | 304 [304, 304] | 6 [6, 6] |
+| mixed | builder | 51.85 [49.89, 64.46] | 64 [64, 64] | 1 [1, 1] |
+| mixed | fmt | 363.2 [359.9, 386.7] | 176 [176, 176] | 7 [7, 7] |
+| 2x1 | concat | 42.78 [42.06, 44.01] | 8 [8, 8] | 2 [2, 2] |
+| 2x1 | builder | 26.59 [24.56, 29.39] | 8 [8, 8] | 1 [1, 1] |
+| 2x1 | fmt | 146.3 [142.1, 157.9] | 72 [72, 72] | 4 [4, 4] |
+| 2x256 | concat | 249.5 [222.9, 331.1] | 1,152 [1,152, 1,152] | 2 [2, 2] |
+| 2x256 | builder | 138.4 [122.2, 179.5] | 576 [576, 576] | 1 [1, 1] |
+| 2x256 | fmt | 234.9 [225.1, 268.3] | 640 [640, 640] | 4 [4, 4] |
+| 32x1 | concat | 944.5 [934.1, 1,058.0] | 1,264 [1,264, 1,264] | 32 [32, 32] |
+| 32x1 | builder | 165.0 [163.7, 173.3] | 64 [64, 64] | 1 [1, 1] |
+| 32x1 | fmt | 1,730.0 [1,718.0, 1,842.0] | 608 [608, 608] | 34 [34, 34] |
+| 32x256 | concat | 38,334.0 [23,376.0, 42,877.0] | 156,992 [156,992, 156,992] | 32 [32, 32] |
+| 32x256 | builder | 1,984.0 [1,265.0, 2,108.0] | 9,472 [9,472, 9,472] | 1 [1, 1] |
+| 32x256 | fmt | 3,311.0 [2,932.0, 3,562.0] | 10,018 [10,018, 10,018] | 34 [34, 34] |
+| 8x4095 | concat | 35,853.0 [35,002.0, 36,632.0] | 176,128 [176,128, 176,128] | 8 [8, 8] |
+| 8x4095 | builder | 6,771.0 [4,371.0, 6,978.0] | 32,768 [32,768, 32,768] | 1 [1, 1] |
+| 8x4095 | fmt | 6,616.0 [6,184.0, 7,804.0] | 32,961 [32,958, 32,964] | 10 [10, 10] |
+| 128x255 | concat | 467,894.0 [307,403.0, 549,322.0] | 2,245,129 [2,245,128, 2,245,133] | 128 [128, 128] |
+| 128x255 | builder | 6,592.0 [6,098.0, 6,847.0] | 32,768 [32,768, 32,768] | 1 [1, 1] |
+| 128x255 | fmt | 12,219.0 [11,922.0, 13,102.0] | 34,856 [34,856, 34,857] | 130 [130, 130] |

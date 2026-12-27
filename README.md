@@ -325,3 +325,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G43 · Streaming JSON
 
 ถ้าอาร์เรย์สต็อกเสียที่รายการ 65,534 จะมีรายการที่ประมวลผลไปแล้วกี่รายการ? [ลองอ่านทั้งชุดและทีละรายการใน `cmd/stockstream` แล้วเทียบผลรวม ตัวอย่าง heap และผลเมื่อพบข้อผิดพลาด](docs/G43-streaming-json.md)
+
+## G44 · String Assembly
+
+ระเบียน CSV ยาว 32 KiB เท่ากัน แต่มี 8 กับ 128 ฟิลด์ การต่อข้อความจะจองหน่วยความจำต่างกันแค่ไหน? [เทียบการต่อ string, strings.Builder และ fmt ใน `cmd/csvline` โดยตรวจทุกไบต์กับ csv.Writer](docs/G44-string-assembly.md)

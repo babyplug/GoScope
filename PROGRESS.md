@@ -1364,3 +1364,41 @@ BenchmarkReplay/hot=true/shards=64-4         	       3	  34761038 ns/op	        
 PASS
 ok  	github.com/babyplug/GoScope/cmd/shardmap	1.114s
 ```
+
+## G31 · Channel Ownership · 2026-12-27
+
+Stacked on [G30 #31](https://github.com/babyplug/GoScope/pull/31) at 3c3c86b0f70a426ef945bb2bb19043f34d75122f. Parent tree 41ba8257c557b1b02780b0e8a8152c284613a52b. See the [Thai guide](docs/G31-channel-ownership.md).
+
+The receiver acknowledges receipt of the slice header before the sender overwrites the buffer. The receiver waits for the overwrite to complete before reading bytes. No sleeps or concurrent access to the bytes during mutation. Cloning before sending preserves the original payload.
+
+All 31 packages passed test, vet and three race runs. Nine input cases per mode include nil, empty, spare capacity, unequal lengths and binary payloads. Concurrent stress uses 16 independent workers with 64 transfers each.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=60s ./cmd/ownership
+go test -race -shuffle=on -count=50 -cpu=1,4,9 -timeout=90s ./cmd/ownership
+export GOMAXPROCS=4
+go run ./cmd/ownership
+go run -race ./cmd/ownership
+go test ./cmd/ownership -run '^$' -bench '^BenchmarkPrepare$' -benchmem -benchtime=2000x -count=5 -timeout=60s
+```
+
+Five normal binary runs and one race-enabled run produced byte-identical output.
+
+```text
+shared original="order-01" reused="order-02" receiver="order-02"
+cloned original="order-01" reused="order-02" receiver="order-01"
+```
+
+Go 1.24.4 linux/amd64, Intel Xeon Platinum 8573C, GOMAXPROCS=4. Median [min, max] of five samples, 2,000 operations each. Measures preparation with an escaping result only. Channel synchronization, goroutines and overwrite are excluded. Small timings and allocation deltas can vary with runtime activity.
+
+| Bytes | Mode | ns/op | B/op | allocs/op |
+|---:|---|---:|---:|---:|
+| 64 | shared | 1.559 [1.131, 2.659] | 0 [0, 0] | 0 [0, 0] |
+| 64 | cloned | 56.41 [44.77, 80.07] | 64 [64, 66] | 1 [1, 1] |
+| 4096 | shared | 1.44 [1.421, 2.188] | 0 [0, 0] | 0 [0, 0] |
+| 4096 | cloned | 1920.0 [1268.0, 2390.0] | 4096 [4096, 4096] | 1 [1, 1] |
+| 65536 | shared | 2.063 [1.133, 2.259] | 0 [0, 0] | 0 [0, 0] |
+| 65536 | cloned | 16836.0 [14040.0, 18961.0] | 65536 [65536, 65536] | 1 [1, 1] |

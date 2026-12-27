@@ -273,3 +273,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G30 · Sharded Map
 
 ถ้าแบ่ง map เป็น 64 ส่วน แต่ 3 ใน 4 คำสั่งเจาะจงคีย์เดียว จะกระจายงานได้แค่ไหน? [เทียบ throughput และสัดส่วนงานของ shard ที่รับงานมากที่สุดใน `cmd/shardmap`](docs/G30-sharded-map.md)
+
+## G31 · Channel Ownership
+
+ส่ง `order-01` ผ่าน channel แล้วผู้รับยืนยันว่ารับแล้ว ทำไมยังอ่านได้ `order-02` แม้ไม่มี data race? [ลองส่ง slice เดิมเทียบกับสำเนาใน `cmd/ownership`](docs/G31-channel-ownership.md)

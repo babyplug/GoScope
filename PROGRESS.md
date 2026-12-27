@@ -815,3 +815,50 @@ Both captures used unchanged code, initial GOMAXPROCS 9, -benchmem -benchtime=20
 | BenchmarkCounter/P2/atomic-9 | allocs/op | 16 [16, 16] | 16 [16, 16] | 0.00% |
 
 These differences illustrate run-to-run variation. The CLI describes samples without inferring statistical significance or applying performance thresholds.
+
+## G18 · Cache Stampede Lab · 2026-12-26
+
+Stacked on [G17 #17](https://github.com/babyplug/GoScope/pull/17) at 57c4c588be25dc5054b7f49dd09d2cccf945031f. [Thai walkthrough](docs/G18-cache-stampede.md). Local synthetic prices, standard library only. All 18 packages passed on AMD EPYC 9V74.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -count=50 -shuffle=on -timeout=90s ./cmd/stampede
+go test -race -shuffle=on -count=20 -timeout=2m ./cmd/stampede
+go run ./cmd/stampede
+GOMAXPROCS=1 go run ./cmd/stampede
+```
+
+Both demos passed the gated checks. Each check joins callers and loaders, verifies returned prices and probes warm hits outside the request totals. Retry includes one extra request after the failed wave. The ten-key check completes a group while other keys are still held.
+
+```text
+check naive   calls=1000 success=1000 error=0 cancel=0
+check shared  calls=1 success=1000 error=0 cancel=0
+check ten     calls=10 success=1000 error=0 cancel=0
+check cancel  calls=1 success=900 error=0 cancel=100
+check retry   calls=2 success=1 error=1000 cancel=0
+go1.24.4 linux/amd64 P=9 | timing: 5 trials, median [min,max]
+naive calls=1000 [897,1000]
+  success n=1000 [1000,1000] p95=7.204341ms [6.608546ms,8.994503ms] (5 trials)
+  error   n=0 [0,0] p95=- (0 trials)
+  cancel  n=0 [0,0] p95=- (0 trials)
+shared calls=1 [1,1]
+  success n=1000 [1000,1000] p95=6.276493ms [6.072705ms,6.456415ms] (5 trials)
+  error   n=0 [0,0] p95=- (0 trials)
+  cancel  n=0 [0,0] p95=- (0 trials)
+ten calls=10 [10,10]
+  success n=1000 [1000,1000] p95=6.375242ms [6.031017ms,7.565428ms] (5 trials)
+  error   n=0 [0,0] p95=- (0 trials)
+  cancel  n=0 [0,0] p95=- (0 trials)
+cancel calls=1 [1,1]
+  success n=900 [900,900] p95=5.814805ms [5.512298ms,6.35431ms] (5 trials)
+  error   n=0 [0,0] p95=- (0 trials)
+  cancel  n=100 [100,100] p95=1.43776ms [1.275459ms,2.183733ms] (5 trials)
+retry calls=2 [2,2]
+  success n=1 [1,1] p95=5.235509ms [5.222665ms,5.290071ms] (5 trials)
+  error   n=1000 [1000,1000] p95=5.719141ms [5.448716ms,6.620218ms] (5 trials)
+  cancel  n=0 [0,0] p95=- (0 trials)
+```
+
+Timing uses fresh caches, a 5 ms simulated load and a 1 ms deadline for the short waiters. Each p95 is nearest rank within one outcome in one trial. Only nonempty trials contribute to the p95 summary. Some late naive requests hit the cache. The retry success has only one observation per trial. These local measurements cannot predict production tail latency.

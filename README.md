@@ -221,3 +221,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G17 · Benchmark Comparison CLI
 
 ถ้ารันโค้ดเดิมสองครั้งแล้ว median ลดลง 7% เราควรสรุปอย่างไร? [ใช้ `cmd/benchdiff` เทียบผล G02 และ G04 พร้อมดูจำนวนตัวอย่าง ช่วงค่า และสภาพแวดล้อม](docs/G17-benchmark-comparison.md)
+
+## G18 · Cache Stampede Lab
+
+ถ้า 1,000 คำขอเจอ cache ว่างพร้อมกัน แล้ว 100 คนเลิกรอ จะเหลืองานที่ origin กี่ครั้ง? [ทดลองรวมคำขอตาม SKU และแยกวัด p95 ด้วย `cmd/stampede`](docs/G18-cache-stampede.md)

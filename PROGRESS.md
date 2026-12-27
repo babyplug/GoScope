@@ -2097,3 +2097,51 @@ input={"tags":["new"]}
   plain decoded=["new"] action=replace stored={"tags":["new"]} forwarded={"tags":["new"]} replayed={"tags":["new"]}
   aware decoded=["new"] action=replace stored={"tags":["new"]} forwarded={"tags":["new"]} replayed={"tags":["new"]}
 ```
+
+## G47 · Value vs Pointer Slices · 2026-12-28
+
+Stacked on [G46 #47](https://github.com/babyplug/GoScope/pull/47) at e4fcaf149ea16c2a0de90434e9e4e0faf70720b8. Verified parent tree ad2a13ecf4a54199a6eb87a06f49a1226275fdce. [Thai guide](docs/G47-value-vs-pointer-slices.md)
+
+Compare values, one allocation per pointee and pointers into a private contiguous copy. Each layout holds 8,192 records of 16 or 256 bytes. Tests check full payloads, unchanged inputs, alternating flag updates, shared pointers, independent value clones and concurrent owners.
+
+All 47 packages passed tests, vet and three race runs. Focused shuffle and race stress passed. Normal and race demos matched byte for byte.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/recordslice
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -timeout=90s ./cmd/recordslice
+go run ./cmd/recordslice
+go run -race ./cmd/recordslice
+GOMAXPROCS=4 go test ./cmd/recordslice -run '^$' -bench '^BenchmarkSlices$' -benchmem -benchtime=150ms -count=1 -timeout=120s
+```
+
+```text
+bytes=16 rows=8192 updated=1024 sum=33562624 -> 33561600 verified=3
+bytes=256 rows=8192 updated=1024 sum=33562624 -> 33561600 verified=3
+after editing clones: value original=0 clone=1 pointer original=1 clone=1
+```
+
+Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, GOMAXPROCS=4. Median [min, max] across five trials rotating the first layout. One operation builds a complete copy, reads two words from every record or toggles 1,024 flags. Read and update exclude construction. Verification after timing accounts for iteration parity. Local observations only, with no speed thresholds.
+
+| Bytes per record | Operation | Layout | ns/op | B/op | allocs/op |
+|---:|---|---|---:|---:|---:|
+| 16 | build | values | 16,151 [9,505, 26,047] | 131,072 [131,072, 131,073] | 1 [1, 1] |
+| 16 | build | individual | 139,349 [125,710, 146,144] | 196,608 [196,608, 196,608] | 8,193 [8,193, 8,193] |
+| 16 | build | contiguous | 46,242 [32,425, 63,524] | 196,609 [196,608, 196,609] | 2 [2, 2] |
+| 16 | read | values | 4,259 [4,117, 4,355] | 0 [0, 0] | 0 [0, 0] |
+| 16 | read | individual | 3,850 [3,622, 3,948] | 0 [0, 0] | 0 [0, 0] |
+| 16 | read | contiguous | 3,704 [3,633, 3,817] | 0 [0, 0] | 0 [0, 0] |
+| 16 | update | values | 595.5 [577.3, 613.3] | 0 [0, 0] | 0 [0, 0] |
+| 16 | update | individual | 1,174 [1,154, 1,226] | 0 [0, 0] | 0 [0, 0] |
+| 16 | update | contiguous | 1,151 [1,143, 1,185] | 0 [0, 0] | 0 [0, 0] |
+| 256 | build | values | 583,197 [464,769, 852,789] | 2,097,159 [2,097,157, 2,097,163] | 1 [1, 1] |
+| 256 | build | individual | 691,925 [588,602, 980,604] | 2,162,690 [2,162,689, 2,162,691] | 8,193 [8,193, 8,193] |
+| 256 | build | contiguous | 515,059 [411,495, 709,551] | 2,162,693 [2,162,691, 2,162,696] | 2 [2, 2] |
+| 256 | read | values | 7,654 [7,552, 8,937] | 0 [0, 0] | 0 [0, 0] |
+| 256 | read | individual | 8,774 [7,885, 9,787] | 0 [0, 0] | 0 [0, 0] |
+| 256 | read | contiguous | 8,189 [8,049, 8,987] | 0 [0, 0] | 0 [0, 0] |
+| 256 | update | values | 6,933 [6,764, 7,093] | 0 [0, 0] | 0 [0, 0] |
+| 256 | update | individual | 8,064 [7,860, 8,625] | 0 [0, 0] | 0 [0, 0] |
+| 256 | update | contiguous | 7,969 [7,853, 8,569] | 0 [0, 0] | 0 [0, 0] |

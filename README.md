@@ -337,3 +337,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G46 · Nil, Empty and Missing
 
 ทำไมส่ง `{"tags":[]}` แล้วบริการแรกได้รายการว่าง แต่บริการถัดไปยังเก็บค่าเดิม? [ลองถอดคำขอ PATCH อัปเดตข้อมูล และส่งคำขอต่อด้วย `cmd/patchlist`](docs/G46-nil-empty-missing.md)
+
+## G47 · Value vs Pointer Slices
+
+คัดลอก slice แล้วแก้เรคอร์ดในสำเนา ทำไมต้นฉบับถึงเปลี่ยนตามได้? [ลองเทียบการสร้าง อ่าน และแก้ไข `[]T` กับ `[]*T` สองแบบใน `cmd/recordslice`](docs/G47-value-vs-pointer-slices.md)

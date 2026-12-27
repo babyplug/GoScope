@@ -349,3 +349,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G49 · Error Classification
 
 ถ้า `errors.Is(err, errBusy)` เป็นจริง แต่มี validation error อยู่ใน `errors.Join` ด้วย ควรลองใหม่ไหม? [ดูผลของ %w, %v และการรวมหลายสาเหตุผ่าน repository, service และ handler ใน `cmd/errorclass`](docs/G49-error-classification.md)
+
+## G50 · HTTP Response Commit
+
+ทำไม handler เรียก `WriteHeader(500)` แล้ว client ยังได้ 200 พร้อม JSON สองก้อน? [ลองส่งคำขอจริงในเครื่องแล้วเทียบการเขียนก่อนรู้ผลกับการเตรียมคำตอบให้เสร็จใน `cmd/httpcommit`](docs/G50-http-response-commit.md)

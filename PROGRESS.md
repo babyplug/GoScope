@@ -2206,3 +2206,28 @@ join/busy+unknown    true     false     unknown
 join/nested-invalid  true     true      validation
 join/text            false    false     unknown
 ```
+
+## G50 · HTTP Response Commit · 2026-12-28
+
+Stacked on [G49 #50](https://github.com/babyplug/GoScope/pull/50) at 5016e357983191038c5a565059a72e9aa641d241. Verified parent tree 59292b3d30562ebb95990bc062d8feb582b16a2f. [Thai guide](docs/G50-http-response-commit.md)
+
+Compare early success writes with preparing a complete response before committing. A loopback httptest server and HTTP client verify four outcomes. On late failure the early handler keeps HTTP 200 and the original headers, then appends a second JSON value. The prepared handler sends 500 and one JSON error. A recorder checks ordering separately. The demo makes no assumptions about network delivery time.
+
+All 50 packages passed tests, vet and three race runs on Go 1.24.4 linux/amd64. Focused shuffled tests and race stress passed, including 16 concurrent mixed requests. Normal and race demos matched byte for byte.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/httpcommit
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -timeout=90s ./cmd/httpcommit
+go run ./cmd/httpcommit
+go run -race ./cmd/httpcommit
+```
+
+```text
+/early status=200 Content-Type=application/json X-Result=success X-Final="" validJSON=true body="{\"ok\":true}\n"
+/early?fail=1 status=200 Content-Type=application/json X-Result=success X-Final="" validJSON=false body="{\"ok\":true}\n{\"error\":\"final step failed\"}\n"
+/prepared status=200 Content-Type=application/json X-Result=success X-Final="done" validJSON=true body="{\"ok\":true}\n"
+/prepared?fail=1 status=500 Content-Type=application/json X-Result=failure X-Final="done" validJSON=true body="{\"error\":\"final step failed\"}\n"
+```

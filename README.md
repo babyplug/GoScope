@@ -213,3 +213,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G15 · GC Tuning Lab
 
 ถ้าปริมาณข้อมูลที่ยังใช้งานเท่าเดิม การเปลี่ยน GOGC มีผลต่อจำนวนรอบ GC และพื้นที่ heap อย่างไร? [ลองวัดด้วย `cmd/gctune` โดยคง GOMEMLIMIT ไว้เท่ากัน](docs/G15-gc-tuning.md)
+
+## G16 · CPU Profiling Lab
+
+ฟังก์ชันที่มีเวลา cumulative สูงสุดควรแก้ก่อนเสมอไหม? [ใช้ pprof ไล่จากฟังก์ชันถึงบรรทัดที่ parse รายงานซ้ำใน `cmd/cpuprof`](docs/G16-cpu-profiling.md)

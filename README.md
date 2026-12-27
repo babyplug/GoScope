@@ -249,3 +249,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G24 · HTTP Phase Timing
 
 ถ้า HTTP ใช้เวลา 25 ms เหมือนกัน จะรู้ได้อย่างไรว่ารอ connection รอไบต์แรก หรืออ่าน body อยู่? [แยกช่วงด้วย `httptrace` ใน `cmd/httpphase`](docs/G24-http-phase-timing.md)
+
+## G25 · Slow Reader
+
+ถ้า client อ่านไปแค่ 20 KiB ทำไม server จึงเขียนได้เกิน 100 KiB และตอนปิด client ยังมี handler ทำงานอยู่? [ทดลองเปลี่ยน chunk และ write deadline ด้วย `cmd/slowreader`](docs/G25-slow-reader.md)

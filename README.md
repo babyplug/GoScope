@@ -341,3 +341,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G47 · Value vs Pointer Slices
 
 คัดลอก slice แล้วแก้เรคอร์ดในสำเนา ทำไมต้นฉบับถึงเปลี่ยนตามได้? [ลองเทียบการสร้าง อ่าน และแก้ไข `[]T` กับ `[]*T` สองแบบใน `cmd/recordslice`](docs/G47-value-vs-pointer-slices.md)
+
+## G48 · Typed Nil Errors
+
+ทำไมค้นสินค้าสำเร็จและได้พอยน์เตอร์เป็น nil แต่ middleware กลับตอบ HTTP 500? [ลองดูชนิดจริงใน error และผล HTTP ก่อนกับหลังแก้จุดคืนค่าใน `cmd/typednil`](docs/G48-typed-nil-errors.md)

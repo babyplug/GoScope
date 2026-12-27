@@ -229,3 +229,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G19 · Retry Amplification
 
 ถ้า gateway, service และ client ลองได้ชั้นละ 3 ครั้ง คำขอเดียวจะถึงปลายทาง 9 หรือ 27 ครั้ง? [ทดลองย้าย retry ไปไว้ที่ client แล้วเลือกครั้งที่ปลายทางฟื้นด้วย `cmd/retry`](docs/G19-retry-amplification.md)
+
+## G20 · Deadline Budget
+
+ถ้า stock ใช้ไป 250 จาก 300 ms แล้ว price ได้เวลาใหม่อีก 300 ms ใครยังทำงานอยู่ตอนผู้เรียกเลิกรอ? [ลองส่ง deadline ต่อและจำกัดเวลารายขั้นด้วย `cmd/deadline`](docs/G20-deadline-budget.md)

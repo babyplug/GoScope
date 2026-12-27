@@ -225,3 +225,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G18 · Cache Stampede Lab
 
 ถ้า 1,000 คำขอเจอ cache ว่างพร้อมกัน แล้ว 100 คนเลิกรอ จะเหลืองานที่ origin กี่ครั้ง? [ทดลองรวมคำขอตาม SKU และแยกวัด p95 ด้วย `cmd/stampede`](docs/G18-cache-stampede.md)
+
+## G19 · Retry Amplification
+
+ถ้า gateway, service และ client ลองได้ชั้นละ 3 ครั้ง คำขอเดียวจะถึงปลายทาง 9 หรือ 27 ครั้ง? [ทดลองย้าย retry ไปไว้ที่ client แล้วเลือกครั้งที่ปลายทางฟื้นด้วย `cmd/retry`](docs/G19-retry-amplification.md)

@@ -329,3 +329,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G44 · String Assembly
 
 ระเบียน CSV ยาว 32 KiB เท่ากัน แต่มี 8 กับ 128 ฟิลด์ การต่อข้อความจะจองหน่วยความจำต่างกันแค่ไหน? [เทียบการต่อ string, strings.Builder และ fmt ใน `cmd/csvline` โดยตรวจทุกไบต์กับ csv.Writer](docs/G44-string-assembly.md)
+
+## G45 · Sorted Merge
+
+ถ้าสินค้า SKU เดียวกันมีหลายราคาและเวอร์ชันสูงสุดเสมอกัน จะเลือกรายการไหน? [ลองรวม snapshot ที่เรียง SKU แล้วด้วยการเดินสองชุดพร้อมกันและการใช้ map แล้วเรียงใหม่ใน `cmd/sortedmerge`](docs/G45-sorted-merge.md)

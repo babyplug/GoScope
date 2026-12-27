@@ -599,3 +599,51 @@ All 13 packages passed tests, vet and three race runs. Tests cover empty input, 
 | 1,000,000 | columns | all | 10,000,000 | 0.8882 [0.8511, 0.9464] | 0 | 0 |
 
 On this amd64 build the two AoS layouts use 24 and 16 bytes per row. SoA uses 10 across the three backing arrays, with an 8-byte Count stride. At one million rows, columns had the lowest Count-only median, while reordered structs had the lowest all-field median. At 1,024 rows the original struct had the lowest Count-only median. Some ranges overlap. Repeated scans reuse the same data, with no cache flush or hardware performance counters. Timings alone cannot determine cache misses or actual memory traffic.
+
+<a id="g14"></a>
+
+## G14 · Buffer Reuse Lab · 2026-12-25
+
+Stacked on [PR #13](https://github.com/babyplug/GoScope/pull/13) at 6ce79331286081ed7001b204e265d0c90ca00f6f. [Thai guide](docs/G14-buffer-reuse.md). Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, NumCPU 9, GOMAXPROCS 9.
+
+```sh
+go version
+go env GOOS GOARCH GOFLAGS
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -race -run '^Test(Capacity|IndependentCopy|ParallelOwnership|Streams)$' -count=10 ./cmd/bufferpool
+go run ./cmd/bufferpool
+go test -run '^$' -bench '^BenchmarkBuffer$' -benchmem -benchtime=300ms -count=5 ./cmd/bufferpool
+for i in 2 3 4 5; do go run ./cmd/bufferpool || exit 1; done
+```
+
+All 14 packages passed tests, vet and three race runs. Ten focused race repetitions passed. Tests cover four concurrent borrowers per policy, mutation after return, deterministic overwrite using the same buffer, empty inputs and capacities 65,535, 65,536, 65,537 and 1,048,576 with length 1. The capped policy accepts exactly 64 KiB and skips larger buffers. No test depends on Get returning a specific object.
+
+### Timed scans of the payload stream
+
+One operation processes 100 payloads sequentially. Small uses 100 × 1 KiB. Mixed uses 99 × 1 KiB followed by 1 × 1 MiB. Payload construction and recycler setup precede timing. Timed work includes creating or borrowing a buffer, reset, write, an independent bytes.Clone of the output, the capacity check where applicable and any Put. The benchmark keeps each output live through its operation without accumulating results. No audit counters or race instrumentation during measurement.
+
+| Stream | Policy | ns/op median [min, max] | B/op median [min, max] | allocs/op median [min, max] |
+|---|---|---:|---:|---:|
+| small | fresh | 45,848 [43,279, 66,366] | 204,801 [204,801, 204,802] | 200 [200, 200] |
+| small | pool-all | 25,184 [23,386, 33,343] | 102,451 [102,450, 102,452] | 100 [100, 100] |
+| small | pool-capped | 27,939 [23,449, 34,123] | 102,452 [102,451, 102,453] | 100 [100, 100] |
+| mixed | fresh | 940,997 [684,236, 1,249,814] | 2,299,915 [2,299,911, 2,299,924] | 200 [200, 200] |
+| mixed | pool-all | 412,960 [347,762, 424,577] | 1,168,546 [1,162,834, 1,170,197] | 100 [100, 100] |
+| mixed | pool-capped | 1,085,012 [925,671, 1,279,006] | 2,200,525 [2,200,478, 2,200,632] | 104 [104, 104] |
+
+### Untimed reuse audit
+
+Five independent CLI invocations. Each case retained all 300 caller outputs through three batches before comparing every byte. All 9,000 outputs matched. New is unset on sync.Pool, so a non-nil Get establishes reuse. Counts are events per 300 payloads, summarized as median [min, max]. Discarded counts only returns skipped for exceeding the cap.
+
+| Stream | Policy | Created | Reused | Oversized for small | Discarded |
+|---|---|---:|---:|---:|---:|
+| small | fresh | 300 [300, 300] | 0 [0, 0] | 0 [0, 0] | 0 [0, 0] |
+| small | pool-all | 1 [1, 1] | 299 [299, 299] | 0 [0, 0] | 0 [0, 0] |
+| small | pool-capped | 1 [1, 1] | 299 [299, 299] | 0 [0, 0] | 0 [0, 0] |
+| mixed | fresh | 300 [300, 300] | 0 [0, 0] | 0 [0, 0] | 0 [0, 0] |
+| mixed | pool-all | 1 [1, 1] | 299 [299, 299] | 198 [198, 198] | 0 [0, 0] |
+| mixed | pool-capped | 3 [3, 3] | 297 [297, 297] | 0 [0, 0] | 3 [3, 3] |
+
+In mixed runs pool-all had the lowest median time and allocation volume. Small jobs received oversized buffers 198 times per audit. The cap prevented those handoffs at the cost of rebuilding large backing arrays. Pool contents can change across Gets or GC cycles. B/op measures allocation volume and cannot establish retained heap size. No live heap profile was taken.

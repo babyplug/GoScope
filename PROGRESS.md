@@ -784,3 +784,34 @@ once  -list main.render
 ```
 
 The cumulative total of main.main includes its descendants. In each, main.render attributed 3.50 s to the parse call and 2.31 s to execution. In once, parsing happened before profiling, leaving no samples at line 41 and 2.10 s at the execute line. These stacks overlap, so their cumulative times must not be summed across callers. The sequential report workload excludes network and database costs.
+
+## G17 · Benchmark Comparison CLI · 2026-12-25
+
+Stacked on [G16 #16](https://github.com/babyplug/GoScope/pull/16) at b3f4587df6b3db4153c13a63799f0b848c1907ff. Added the standard-library cmd/benchdiff, two input files captured from G02 and G04, and the [Thai guide and capture commands](docs/G17-benchmark-comparison.md). This completes the approved G06–G17 backlog.
+
+Go 1.24.4, linux/amd64, AMD EPYC 9V74 80-Core Processor. All 17 packages passed tests, vet and three race runs. The focused suite passed five normal runs and ten shuffled race runs.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -count=5 ./cmd/benchdiff
+go test -race -count=10 -shuffle=on ./cmd/benchdiff
+go run ./cmd/benchdiff cmd/benchdiff/testdata/before.txt cmd/benchdiff/testdata/after.txt
+```
+
+Tested the −20% time and +20% throughput fixtures, even and odd sample counts, zero baselines, package/subbenchmark/CPU suffix identity, added and removed results, unmatched units, malformed records, and missing or different environments. A +20% time regression with different CPU metadata returned success with warnings. A bad measurement returned an error with file and line.
+
+Both captures used unchanged code, initial GOMAXPROCS 9, -benchmem -benchtime=200ms -count=5 without profiling or race instrumentation. Verified slice contents and increment totals before collecting results. G02 includes slice construction and sink assignment. G04 sets P=2 and measures setup, eight writers, synchronization and final count verification for 10,000 atomic increments per op. The CLI ran separately. Normalizing whitespace in the fixtures preserved the entire generated report. Independently checked all seven rows against the original captures.
+
+| Case | Unit | Before median [min, max], n=5 | After median [min, max], n=5 | Change |
+|---|---|---:|---:|---:|
+| BenchmarkAppend/make/n=1024-9 | ns/op | 2316 [1918, 2521] | 2147 [2095, 2590] | -7.30% |
+| BenchmarkAppend/make/n=1024-9 | B/op | 8192 [8192, 8192] | 8192 [8192, 8192] | 0.00% |
+| BenchmarkAppend/make/n=1024-9 | allocs/op | 1 [1, 1] | 1 [1, 1] | 0.00% |
+| BenchmarkCounter/P2/atomic-9 | ns/op | 51160 [49035, 54821] | 49741 [49281, 50937] | -2.77% |
+| BenchmarkCounter/P2/atomic-9 | inc/s | 195466675 [182412906, 203937848] | 201043338 [196322835, 202919959] | +2.85% |
+| BenchmarkCounter/P2/atomic-9 | B/op | 584 [584, 588] | 584 [584, 588] | 0.00% |
+| BenchmarkCounter/P2/atomic-9 | allocs/op | 16 [16, 16] | 16 [16, 16] | 0.00% |
+
+These differences illustrate run-to-run variation. The CLI describes samples without inferring statistical significance or applying performance thresholds.

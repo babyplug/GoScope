@@ -1,0 +1,24 @@
+go version go1.24.4 linux/amd64
+gomaxprocs: 9
+goos: linux
+goarch: amd64
+pkg: github.com/babyplug/GoScope/cmd/slices
+cpu: AMD EPYC 9V74 80-Core Processor
+BenchmarkAppend/make/n=1024-9 100671 2521 ns/op 8192 B/op 1 allocs/op
+BenchmarkAppend/make/n=1024-9 97879 2483 ns/op 8192 B/op 1 allocs/op
+BenchmarkAppend/make/n=1024-9 95852 2316 ns/op 8192 B/op 1 allocs/op
+BenchmarkAppend/make/n=1024-9 116158 1995 ns/op 8192 B/op 1 allocs/op
+BenchmarkAppend/make/n=1024-9 119878 1918 ns/op 8192 B/op 1 allocs/op
+PASS
+ok github.com/babyplug/GoScope/cmd/slices 2.234s
+goos: linux
+goarch: amd64
+pkg: github.com/babyplug/GoScope/cmd/counter
+cpu: AMD EPYC 9V74 80-Core Processor
+BenchmarkCounter/P2/atomic-9 5354 52050 ns/op 192121859 inc/s 588 B/op 16 allocs/op
+BenchmarkCounter/P2/atomic-9 4920 49035 ns/op 203937848 inc/s 584 B/op 16 allocs/op
+BenchmarkCounter/P2/atomic-9 4650 54821 ns/op 182412906 inc/s 584 B/op 16 allocs/op
+BenchmarkCounter/P2/atomic-9 4616 51160 ns/op 195466675 inc/s 584 B/op 16 allocs/op
+BenchmarkCounter/P2/atomic-9 5294 49125 ns/op 203561211 inc/s 584 B/op 16 allocs/op
+PASS
+ok github.com/babyplug/GoScope/cmd/counter 1.632s

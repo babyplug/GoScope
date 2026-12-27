@@ -217,3 +217,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G16 · CPU Profiling Lab
 
 ฟังก์ชันที่มีเวลา cumulative สูงสุดควรแก้ก่อนเสมอไหม? [ใช้ pprof ไล่จากฟังก์ชันถึงบรรทัดที่ parse รายงานซ้ำใน `cmd/cpuprof`](docs/G16-cpu-profiling.md)
+
+## G17 · Benchmark Comparison CLI
+
+ถ้ารันโค้ดเดิมสองครั้งแล้ว median ลดลง 7% เราควรสรุปอย่างไร? [ใช้ `cmd/benchdiff` เทียบผล G02 และ G04 พร้อมดูจำนวนตัวอย่าง ช่วงค่า และสภาพแวดล้อม](docs/G17-benchmark-comparison.md)

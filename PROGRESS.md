@@ -1182,3 +1182,33 @@ upstream=8 rejected=4
 ```
 
 The lab counts consecutive closed-state failures in completion order. The probe limit doubles as the number of current-epoch successes required to close. A current probe failure resets the cooldown. Caller cancellation matching the returned error is neutral. Stale completions release physical probe capacity without changing the new epoch's score. Focused tests include repeated 64-caller bursts, exact cooldown boundaries, late successes and failures, cancellation and panic cleanup. No external calls or timing benchmarks.
+
+## G27 · Micro-batching · 2026-12-26
+
+Stacked on [G26 #27](https://github.com/babyplug/GoScope/pull/27) at debecfb7d92bcbb78132783786f7913498f9fbe1. [Thai walkthrough](docs/G27-micro-batching.md). All 27 packages passed tests, vet and three race runs. Fake time and channel gates cover full batches, first-item expiry, stale timers, overload, cancellation on both sides of dispatch, reordered and missing results, duplicate IDs, failures and shutdown racing 128 submitters.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=45s ./cmd/batch
+go test -race -shuffle=on -count=20 -timeout=60s ./cmd/batch
+go test -race -shuffle=on -count=100 -cpu=1,4,9 -run 'TestCloseRace|TestBoundaryAndStaleTimer|TestBoundAndCancel' -timeout=60s ./cmd/batch
+go run -race ./cmd/batch
+go build -o ../batch ./cmd/batch
+../batch
+```
+
+AMD EPYC 9V74 80-Core Processor, normal build. The same 64 requests across four repeating SKUs arrive singly or in groups of 32. The local lookup reverses the response order. Wait is admission to dispatch per request. Service is measured once per lookup and excludes worker scheduling before the call. Nearest ranks within each trial precede the five-trial summary.
+
+```text
+go1.24.4 linux/amd64 P=9 | 64 offers, size=32 slots=2 wait=6ms service timer=1ms | 5 trials median [min,max]
+burst=1 gap=10ms batches=64 [64,64] mean size=1 [1,1]
+  wait per request p50=6.202ms [6.201ms,6.217ms] p95=7.145ms [6.377ms,9.196ms] max=9.101ms [7.269ms,15.95ms]
+  service per batch p50=1.107ms [1.104ms,1.111ms]
+burst=32 gap=10ms batches=2 [2,2] mean size=32 [32,32]
+  wait per request p50=12µs [3µs,316µs] p95=147µs [53µs,1.245ms] max=153µs [63µs,1.262ms]
+  service per batch p50=1.114ms [1.103ms,1.136ms]
+```
+
+Timer callbacks can run later than the target. These are local observations without latency assertions. A partial batch reserves one of two slots. Saturation rejects new work. Closing stops admission, dispatches pending items and joins callbacks and workers. The synthetic lookup honors its one-second context timeout.

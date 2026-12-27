@@ -305,3 +305,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G38 · Slice vs Map Lookup
 
 ถ้ามีรายการ SKU อยู่แล้ว ต้องค้นกี่ครั้งจึงคุ้มกับการสร้างดัชนี? [เทียบ linear scan, binary search และ map ตามขนาดข้อมูลและสัดส่วนที่ค้นพบใน `cmd/skulookup`](docs/G38-slice-vs-map.md)
+
+## G39 · Composite Keys
+
+คู่ร้านและสินค้า `(1,23)` กับ `(12,3)` อาจกลายเป็นคีย์เดียวกันได้อย่างไร? [เทียบ struct กับ string ทั้งแบบเตรียมคีย์ไว้และสร้างเมื่อค้นใน `cmd/composite`](docs/G39-composite-keys.md)

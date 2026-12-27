@@ -1057,3 +1057,50 @@ open offered=1000 submitted=1000 completed=1000 missed=0 (0.00%) sent_late=0
 ```
 
 Checked all 1,000 IDs per mode at capacities 64 and 16. Closed misses IDs 201–249 and sends ID 250 at 2,505 ms, five milliseconds late. Open at capacity 16 misses 35 offers (3.50%) with 965 completions and scheduled p50/p95/p99 of 5/5/460 ms. The CLI rejects zero capacity. No wall-clock trials or external I/O are used for the simulation.
+
+## G24 · HTTP Phase Timing · 2026-12-26
+
+Stacked on [G23 #24](https://github.com/babyplug/GoScope/pull/24) at 47fa98cf0ec8f556f7a608baabced4c2db5334e0. [Thai walkthrough](docs/G24-http-phase-timing.md). All 24 packages passed tests, vet and three race runs. The focused suite checks event prefixes at gates, cancellation, response validation and body closure without speed assertions.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=60s ./cmd/httpphase
+go test -race -shuffle=on -count=20 -timeout=60s ./cmd/httpphase
+go run -race ./cmd/httpphase
+go build -o ../httpphase ./cmd/httpphase
+../httpphase
+```
+
+Uninstrumented build on AMD EPYC 9V74 80-Core Processor with httptrace enabled. Each trial warms one connection on a fresh plaintext httptest server. The handler waits for the write hook before responding. One gate per delayed case holds the warm response, delays headers, or delays the body after flushed headers reach the client. All 20 measured reads reused the connection and validated status, protocol and payload.
+
+```text
+go1.24.4 linux/amd64 P=9 | loopback HTTP/1.1 MaxConnsPerHost=1 | delay=25ms trials=5 | median [min,max]
+baseline reused=5/5 status=200 body=verified
+  GetConn->GotConn     2µs [1µs,8µs]
+  WroteRequest->first  79µs [50µs,277µs]
+  first->EOF           9µs [8µs,28µs]
+  Do return->EOF       4µs [3µs,13µs]
+  GetConn->EOF         108µs [64µs,317µs]
+connection reused=5/5 status=200 body=verified
+  GetConn->GotConn     25.331ms [25.266ms,25.452ms]
+  WroteRequest->first  247µs [90µs,317µs]
+  first->EOF           39µs [14µs,90µs]
+  Do return->EOF       19µs [5µs,79µs]
+  GetConn->EOF         25.649ms [25.449ms,25.826ms]
+header reused=5/5 status=200 body=verified
+  GetConn->GotConn     3µs [2µs,3µs]
+  WroteRequest->first  25.383ms [25.363ms,25.498ms]
+  first->EOF           37µs [36µs,576µs]
+  Do return->EOF       14µs [12µs,31µs]
+  GetConn->EOF         25.442ms [25.424ms,25.948ms]
+body reused=5/5 status=200 body=verified
+  GetConn->GotConn     2µs [2µs,3µs]
+  WroteRequest->first  88µs [29µs,145µs]
+  first->EOF           25.424ms [25.367ms,25.523ms]
+  Do return->EOF       25.408ms [25.351ms,25.494ms]
+  GetConn->EOF         25.504ms [25.461ms,25.646ms]
+```
+
+The first response byte can precede header completion. First-to-EOF includes Do-return-to-EOF. Intervals overlap and independently summarized medians do not add up to total latency. EOF is recorded after ReadAll and before Close. Loopback IP excludes DNS and TLS. These local timings include scheduling and tracing overhead.

@@ -245,3 +245,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G23 · Coordinated Omission
 
 ทำไม server หยุด 500 ms แต่รายงาน p99 ได้แค่ 5 ms? [ตาม ID ที่หายจากรอบส่งและเทียบเวลารอคิวด้วย `cmd/omission`](docs/G23-coordinated-omission.md)
+
+## G24 · HTTP Phase Timing
+
+ถ้า HTTP ใช้เวลา 25 ms เหมือนกัน จะรู้ได้อย่างไรว่ารอ connection รอไบต์แรก หรืออ่าน body อยู่? [แยกช่วงด้วย `httptrace` ใน `cmd/httpphase`](docs/G24-http-phase-timing.md)

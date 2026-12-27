@@ -297,3 +297,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G36 · Pipeline Shutdown
 
 ถ้า worker ตรงกลางพลาด ขณะที่ producer ยังส่งงานอยู่ ใครต้องปิด channel และผู้เรียกจะเห็น error ใด? [ติดตามการหยุดงานทั้ง 9 goroutine ใน `cmd/shutdown`](docs/G36-pipeline-shutdown.md)
+
+## G37 · Deadlock Replay
+
+ถ้างานหนึ่งถือ A แล้วรอ B ส่วนอีกงานถือ B แล้วรอ A เราจะยืนยันวงจรนี้ได้อย่างไรโดยไม่ต้องเดาจากเวลาที่ค้าง? [ดูเหตุการณ์จากโปรเซสลูกและลองแก้ด้วยลำดับล็อกเดียวกันใน `cmd/deadlock`](docs/G37-deadlock-replay.md)

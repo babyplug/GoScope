@@ -1306,3 +1306,61 @@ Isolated serial benchmarks, five samples per method, 500,000 operations per samp
 | rwmutex/write | 42.33 [39.86, 45.37] | 0 | 0 |
 | atomic/read | 2.777 [2.764, 2.932] | 0 | 0 |
 | atomic/write | 42.9 [41.37, 45.05] | 48 | 1 |
+
+## G30 · Sharded Map · 2026-12-27
+
+Stacked on [G29 #30](https://github.com/babyplug/GoScope/pull/30) at e433effb433bc06d51086a5f7c500f819b7ea751. Parent tree 1eb5f5243a2d33cefa589d6a423c249805b2f09e. See the [Thai guide](docs/G30-sharded-map.md).
+
+One mutex per map, including the one-map baseline. Each trial starts with 4,096 zeroed counters and the same aggregate capacity hint. Each seed-30 trace contains 196,608 increments and 65,536 reads. Uniform ends at 48 per key. Hot ends at 147,468 on key zero and 12 elsewhere. Every run checks operation totals and each final value after joining all workers. Read order may vary. Routing counts are computed from the trace outside the timed loop.
+
+All 30 packages passed tests, vet and three race runs. Focused tests check invalid counts, exact loads, uneven splits, ordered reads and 16 concurrent writers on one key. The race-enabled demo also completed all cases.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=10 -timeout=60s ./cmd/shardmap
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -run 'TestHotKey|TestReadsAndRemainder' -timeout=90s ./cmd/shardmap
+export GOMAXPROCS=4
+go run -race ./cmd/shardmap
+go run ./cmd/shardmap
+go test ./cmd/shardmap -run '^$' -bench '^BenchmarkReplay$' -benchmem -benchtime=3x -count=1 -timeout=60s
+```
+
+Intel Xeon Platinum 8573C, normal build. Rotating order, five trials per case. Setup and replay allocation deltas are process-wide totals per trial. Timing includes worker coordination and excludes setup, routing statistics and final validation. A benchmark op below is a full eight-worker replay.
+
+```text
+go1.24.4 linux/amd64 GOMAXPROCS=4 keys=4096 trials=5 median [min,max]
+uniform operations=262144
+workers=1 shards=1 peak=262144 (100.0000%) Mops/s=39.603 [38.283,41.418] setup-B=147840 [147840,147840] replay-B=296 [296,936] replay-allocs=5 [5,8]
+workers=1 shards=4 peak=65536 (25.0000%) Mops/s=40.688 [36.585,41.588] setup-B=148032 [148032,148032] replay-B=296 [296,744] replay-allocs=5 [5,6]
+workers=1 shards=16 peak=16384 (6.2500%) Mops/s=38.077 [34.872,40.157] setup-B=153216 [153216,153216] replay-B=296 [296,296] replay-allocs=5 [5,5]
+workers=1 shards=64 peak=4096 (1.5625%) Mops/s=41.527 [32.491,42.909] setup-B=154240 [154240,154240] replay-B=296 [296,296] replay-allocs=5 [5,5]
+workers=8 shards=1 peak=262144 (100.0000%) Mops/s=6.823 [6.189,7.246] setup-B=147840 [147840,147840] replay-B=1648 [1360,5424] replay-allocs=13 [12,27]
+workers=8 shards=4 peak=65536 (25.0000%) Mops/s=6.481 [5.781,6.868] setup-B=148032 [148032,148032] replay-B=3856 [2352,8048] replay-allocs=18 [15,21]
+workers=8 shards=16 peak=16384 (6.2500%) Mops/s=12.901 [12.128,13.996] setup-B=153216 [153216,153216] replay-B=3984 [1648,4624] replay-allocs=21 [15,24]
+workers=8 shards=64 peak=4096 (1.5625%) Mops/s=19.48 [18.068,20.166] setup-B=154240 [154240,154240] replay-B=2896 [1904,3984] replay-allocs=16 [14,21]
+hot operations=262144
+workers=1 shards=1 peak=262144 (100.0000%) Mops/s=39.916 [36.958,42.676] setup-B=147840 [147840,147840] replay-B=296 [296,296] replay-allocs=5 [5,5]
+workers=1 shards=4 peak=212992 (81.2500%) Mops/s=42.465 [35.092,43.173] setup-B=148032 [148032,148032] replay-B=296 [296,296] replay-allocs=5 [5,5]
+workers=1 shards=16 peak=200704 (76.5625%) Mops/s=39.219 [35.594,42.147] setup-B=153216 [153216,153216] replay-B=296 [296,296] replay-allocs=5 [5,5]
+workers=1 shards=64 peak=197632 (75.3906%) Mops/s=41.339 [34.794,43.112] setup-B=154240 [154240,154240] replay-B=296 [296,296] replay-allocs=5 [5,5]
+workers=8 shards=1 peak=262144 (100.0000%) Mops/s=7.893 [6.825,8.186] setup-B=147840 [147840,147840] replay-B=1360 [1360,6608] replay-allocs=12 [12,17]
+workers=8 shards=4 peak=212992 (81.2500%) Mops/s=7.151 [7.068,7.516] setup-B=148032 [148032,148032] replay-B=1360 [1360,2992] replay-allocs=12 [12,18]
+workers=8 shards=16 peak=200704 (76.5625%) Mops/s=7.457 [6.819,7.781] setup-B=153216 [153216,153216] replay-B=1360 [1360,3536] replay-allocs=12 [12,20]
+workers=8 shards=64 peak=197632 (75.3906%) Mops/s=7.169 [6.486,8.007] setup-B=154240 [154240,154256] replay-B=1808 [1360,2352] replay-allocs=13 [12,18]
+goos: linux
+goarch: amd64
+pkg: github.com/babyplug/GoScope/cmd/shardmap
+cpu: INTEL(R) XEON(R) PLATINUM 8573C
+BenchmarkReplay/hot=false/shards=1-4         	       3	  40815793 ns/op	         6.423 Mops/s	    2960 B/op	      17 allocs/op
+BenchmarkReplay/hot=false/shards=4-4         	       3	  41707017 ns/op	         6.285 Mops/s	    3130 B/op	      18 allocs/op
+BenchmarkReplay/hot=false/shards=16-4        	       3	  21134231 ns/op	        12.40 Mops/s	    1541 B/op	      12 allocs/op
+BenchmarkReplay/hot=false/shards=64-4        	       3	  13485253 ns/op	        19.44 Mops/s	    1541 B/op	      12 allocs/op
+BenchmarkReplay/hot=true/shards=1-4          	       3	  35283323 ns/op	         7.430 Mops/s	    2810 B/op	      17 allocs/op
+BenchmarkReplay/hot=true/shards=4-4          	       3	  36606429 ns/op	         7.161 Mops/s	    1509 B/op	      12 allocs/op
+BenchmarkReplay/hot=true/shards=16-4         	       3	  35782265 ns/op	         7.326 Mops/s	    2112 B/op	      14 allocs/op
+BenchmarkReplay/hot=true/shards=64-4         	       3	  34761038 ns/op	         7.541 Mops/s	    1360 B/op	      12 allocs/op
+PASS
+ok  	github.com/babyplug/GoScope/cmd/shardmap	1.114s
+```

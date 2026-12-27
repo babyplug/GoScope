@@ -277,3 +277,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G31 · Channel Ownership
 
 ส่ง `order-01` ผ่าน channel แล้วผู้รับยืนยันว่ารับแล้ว ทำไมยังอ่านได้ `order-02` แม้ไม่มี data race? [ลองส่ง slice เดิมเทียบกับสำเนาใน `cmd/ownership`](docs/G31-channel-ownership.md)
+
+## G32 · Select and Cancellation
+
+ถ้า `ctx.Done()` กับคิวงานพร้อมกัน เขียน case ยกเลิกไว้ก่อนจะช่วยไหม? [ลองนับงานที่ทำหลังยกเลิก เมื่อเช็ก context ก่อนเข้า select ใน `cmd/selectcancel`](docs/G32-select-cancellation.md)

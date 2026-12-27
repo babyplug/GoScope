@@ -1402,3 +1402,43 @@ Go 1.24.4 linux/amd64, Intel Xeon Platinum 8573C, GOMAXPROCS=4. Median [min, max
 | 4096 | cloned | 1920.0 [1268.0, 2390.0] | 4096 [4096, 4096] | 1 [1, 1] |
 | 65536 | shared | 2.063 [1.133, 2.259] | 0 [0, 0] | 0 [0, 0] |
 | 65536 | cloned | 16836.0 [14040.0, 18961.0] | 65536 [65536, 65536] | 1 [1, 1] |
+
+## G32 · Select and Cancellation · 2026-12-27
+
+Stacked on [G31 #32](https://github.com/babyplug/GoScope/pull/32) at 70325738e37df10843cb1bba5ac69f0e66bd8ce2. Parent tree 6e94c1b9db07b8a5115c3ecdd97a95b3decc113b. See the [Thai guide](docs/G32-select-cancellation.md).
+
+Each run queues eight jobs and waits for Done to close either before the loop or immediately after its first context check. First-data, first-done and skipped partition the runs. Extra-jobs counts every processed job after cancellation. The plain loop can take the entire finite queue. A check on each iteration skips select when already canceled but still allows one job in the forced gap for this single consumer.
+
+All 32 packages passed tests, vet and three race runs. Focused tests include closed channels, zero-valued jobs, a barrier between check and select, FIFO prefix sums, concurrent independent runs and count bounds. No sleeps, ratio assertions or speed thresholds.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=60s ./cmd/selectcancel
+go test -race -shuffle=on -count=30 -cpu=1,4,9 -timeout=90s ./cmd/selectcancel
+GOMAXPROCS=4 go run ./cmd/selectcancel
+GOMAXPROCS=4 go run -race ./cmd/selectcancel
+```
+
+Intel Xeon Platinum 8573C, normal build. Five trials per mode. Counts can vary because the runtime chooses among ready cases. Both normal and race-enabled runs satisfied the accounting bounds.
+
+```text
+go1.24.4 linux/amd64 GOMAXPROCS=4 runs/trial=10000 backlog=8
+mode trial first-data first-done skipped extra-jobs max-extra
+plain 1 4957 5043 0 9949 8
+plain 2 4962 5038 0 9893 8
+plain 3 5031 4969 0 9896 8
+plain 4 4916 5084 0 9795 8
+plain 5 4973 5027 0 9983 8
+already-canceled 1 0 0 10000 0 0
+already-canceled 2 0 0 10000 0 0
+already-canceled 3 0 0 10000 0 0
+already-canceled 4 0 0 10000 0 0
+already-canceled 5 0 0 10000 0 0
+after-check 1 5042 4958 0 5042 1
+after-check 2 4999 5001 0 4999 1
+after-check 3 5056 4944 0 5056 1
+after-check 4 4980 5020 0 4980 1
+after-check 5 5043 4957 0 5043 1
+```

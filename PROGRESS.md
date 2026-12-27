@@ -1146,3 +1146,39 @@ slow=true chunk=32768 deadline=40ms outcomes=map[write/timeout:5]
 ```
 
 Accepted bytes sum the counts from ResponseWriter.Write including partial writes. Flush does not confirm application delivery. A handler still active immediately after Body.Close may be reacting to the disconnect. All 30 trials reached zero active handlers after server shutdown. TCP buffering, scheduling and disconnect errors vary by host.
+
+## G26 · Circuit Breaker · 2026-12-26
+
+Stacked on [G25 #26](https://github.com/babyplug/GoScope/pull/26) at a8576db9b9c49d555a2fde8468874d9c83c3cb4e. [Thai walkthrough](docs/G26-circuit-breaker.md). Go 1.24.4 linux/amd64 passed tests, vet and three race runs across 26 packages.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=60s ./cmd/breaker
+go test -race -shuffle=on -count=20 -timeout=60s ./cmd/breaker
+go run ./cmd/breaker
+go run -race ./cmd/breaker
+go run ./cmd/breaker -probes 4
+```
+
+Local logical clock and gated callbacks. The CLI passed all quotas 1 through 32 and rejected zero. Each burst holds admitted probes until every caller has either entered upstream or been rejected. The default trace matched the race-enabled build.
+
+```text
+logical time | threshold=3 cooldown=5s quota=2 success target=2
+    0s ok                     closed    epoch=0 failures=0 successes=0 active=0
+    0s unavailable            closed    epoch=0 failures=1 successes=0 active=0
+    0s unavailable            closed    epoch=0 failures=2 successes=0 active=0
+    0s unavailable            open      epoch=1 failures=0 successes=0 active=0
+4.999s rejected               open      epoch=1 failures=0 successes=0 active=0
+    5s probe started          half-open epoch=2 failures=0 successes=0 active=1
+    5s probe failed           open      epoch=3 failures=0 successes=0 active=0
+    5s rejected               open      epoch=3 failures=0 successes=0 active=0
+   10s burst held             half-open epoch=4 failures=0 successes=0 active=2
+   10s burst completed        closed    epoch=5 failures=0 successes=0 active=0
+burst offered=4 admitted=2 rejected=2
+   10s ok                     closed    epoch=5 failures=0 successes=0 active=0
+upstream=8 rejected=4
+```
+
+The lab counts consecutive closed-state failures in completion order. The probe limit doubles as the number of current-epoch successes required to close. A current probe failure resets the cooldown. Caller cancellation matching the returned error is neutral. Stale completions release physical probe capacity without changing the new epoch's score. Focused tests include repeated 64-caller bursts, exact cooldown boundaries, late successes and failures, cancellation and panic cleanup. No external calls or timing benchmarks.

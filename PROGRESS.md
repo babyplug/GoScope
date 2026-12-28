@@ -2263,3 +2263,28 @@ oversize limit=4 err=frame exceeds 64 KiB: 65537 bytes
 partial+error limit=2 err=body 3/7: interrupted
 complete+error limit=2 frame="GoScope" err=interrupted
 ```
+
+## G52 · Defer in a Loop · 2026-12-28
+
+Stacked on [handbook #53](https://github.com/babyplug/GoScope/pull/53) at 1500b7ea276bb4bf87317cbb9477267f151023f0. Verified parent tree 74c37a4105c8ea01d11627e95ec8447435ab2134. [Thai guide](docs/G52-defer-in-a-loop.md)
+
+Each sequential batch opens one simulated resource per attempted item. Peak is sampled at every open. Batch-scoped defer closes IDs in reverse order at return. The helper closes each ID before the next iteration. Failure occurs after opening item 5,001, so 5,000 items complete and 5,001 must close. Tests check the error cause, exact ID coverage, order on small batches, peak and zero remaining resources. These counts do not measure OS handles, memory or wall time.
+
+Go 1.24.4 linux/amd64 passed tests, vet and three race runs across all 52 packages. Focused shuffled tests and race stress passed. Both demos produced identical bytes. The G01–G51 offline handbook remains unchanged.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/deferloop
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -timeout=90s ./cmd/deferloop
+go run ./cmd/deferloop
+go run -race ./cmd/deferloop
+```
+
+```text
+outer failAt=0 opened=10000 completed=10000 peak=10000 closed=10000 live=0 err=<nil>
+per-item failAt=0 opened=10000 completed=10000 peak=1 closed=10000 live=0 err=<nil>
+outer failAt=5001 opened=5001 completed=5000 peak=5001 closed=5001 live=0 err=item 5001: injected processing failure
+per-item failAt=5001 opened=5001 completed=5000 peak=1 closed=5001 live=0 err=item 5001: injected processing failure
+```

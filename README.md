@@ -375,3 +375,11 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G55 · Buffered Output
 
 ถ้า `Write` รับ order ครบทุกแถวแล้ว ทำไมไฟล์ที่ปลายทางถึงมีแค่หนึ่งแถวกับอีกสามไบต์? [ลองส่งออกทีละแถวทั้งแบบเขียนตรงและผ่าน bufio.Writer แล้วไล่ดูว่าเมื่อไรต้องตรวจ error จาก Flush ใน `cmd/bufferedoutput`](docs/G55-buffered-output.md)
+
+## G56 · Compression Threshold
+
+API ตอบ JSON ขนาด 4 KiB เท่ากัน แต่ทำไมบาง response ควรบีบและบาง response อาจช้าลง? [ลองเทียบ plain กับ gzip สามระดับใน `cmd/compressionthreshold`](docs/G56-compression-threshold.md) วัดเวลาและ CPU ในเครื่อง ตรวจข้อมูลหลังคลายทุกไบต์ แล้วคำนวณจุดคุ้มทุนที่ 1, 10 และ 100 Mbps
+
+```sh
+GOMAXPROCS=1 go run ./cmd/compressionthreshold
+```

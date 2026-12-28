@@ -420,3 +420,15 @@ GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkReplenish$' -benchmem -benchtim
 go run ./cmd/allocbudget
 go test -count=1 -v ./cmd/allocbudget
 ```
+
+## G61 · Heap Profile Detective
+
+ทำไมจุดที่จองหน่วยความจำสะสมมากที่สุดถึงหายไปจากรายงานหลัง GC? [เปิด heap profile เดียวกันสองมุม แล้วใช้ top กับ list ไล่ถึงบรรทัดที่จองจริง](docs/G61-heap-profile-detective.md) ลองทายก่อนว่า buffer ชั่วคราวกับ cache จะนำในมุมไหน
+
+```sh
+out=$(mktemp -d)
+go build -o "$out/lab" ./cmd/heapdetective
+GOMAXPROCS=1 GODEBUG=memprofilerate=1 "$out/lab" "$out/heap.pprof"
+go tool pprof -sample_index=alloc_space -top "$out/lab" "$out/heap.pprof"
+go tool pprof -sample_index=inuse_space -top "$out/lab" "$out/heap.pprof"
+```

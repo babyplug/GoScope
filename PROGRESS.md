@@ -2288,3 +2288,32 @@ per-item failAt=0 opened=10000 completed=10000 peak=1 closed=10000 live=0 err=<n
 outer failAt=5001 opened=5001 completed=5000 peak=5001 closed=5001 live=0 err=item 5001: injected processing failure
 per-item failAt=5001 opened=5001 completed=5000 peak=1 closed=5001 live=0 err=item 5001: injected processing failure
 ```
+
+## G53 · Graceful HTTP Shutdown · 2026-12-28
+
+Stacked on [G52 #54](https://github.com/babyplug/GoScope/pull/54) at 53c9603ff096c686906e8bb287e7a1d5fc3b399b. Verified parent tree c5672df2ae6b808650cf14d05e234de932a71a11. [Thai guide](docs/G53-graceful-http-shutdown.md)
+
+A real loopback HTTP/1.1 client holds one synthetic stock check open. After listener closure, a fresh TCP dial must be refused. Release the handler before waiting for Shutdown or withhold release until Shutdown returns DeadlineExceeded. In both cases the original request context is live before release and the client receives the full 200 response. Tests cover an already expired budget, dial error classification and separate request/application cancellation. Cleanup bounds the trial with a parent timeout, closes the test server and joins both client and shutdown goroutines.
+
+Go 1.24.4 linux/amd64 passed tests, vet and three race runs across all 53 packages. Focused shuffled tests, race stress and both CLI builds passed. The offline G01–G51 handbook is unchanged.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/gracefulhttp
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -timeout=90s ./cmd/gracefulhttp
+go run ./cmd/gracefulhttp
+go run -race ./cmd/gracefulhttp
+```
+
+One normal run. Both elapsed times start just before creating the shutdown context and launching Shutdown. The handler timestamps its own exit in a defer. Event gates establish ordering independently of the measured durations.
+
+```text
+finish-before budget=3s listener=closed dial=refused
+  Shutdown=<nil> returnedAt=1.467556ms activeAtReturn=false
+  handlerExitAt=256.63µs client=200 body="stock checked\n"
+finish-after budget=20ms listener=closed dial=refused
+  Shutdown=context deadline exceeded returnedAt=20.933879ms activeAtReturn=true
+  handlerExitAt=20.946558ms client=200 body="stock checked\n"
+```

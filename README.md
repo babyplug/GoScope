@@ -363,3 +363,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G52 · Defer in a Loop
 
 ถ้า worker ยืม connection ทีละรายการแล้วเขียน `defer conn.Close()` ในลูป ทำไมถึงใช้ช่องใน pool หมดได้ทั้งที่ทำงานทีละชิ้น? [ไล่ลำดับการปิดและวัดจำนวนที่เปิดค้างสูงสุดใน `cmd/deferloop` ทั้งตอนทำครบและพลาดกลางทาง](docs/G52-defer-in-a-loop.md)
+
+## G53 · Graceful HTTP Shutdown
+
+ถ้า `Shutdown` คืน `context deadline exceeded` แล้ว handler ที่กำลังตรวจสต็อกยังตอบ 200 ได้ไหม? [ทดลองปิด listener ขณะคำขอเดิมค้างอยู่ ลองต่อ TCP ใหม่ แล้วเทียบเวลาที่ Shutdown คืนค่ากับเวลาที่ handler ออกจริงใน `cmd/gracefulhttp`](docs/G53-graceful-http-shutdown.md)

@@ -2477,3 +2477,27 @@ go test -shuffle=on -count=100 ./cmd/benchsetup
 go test -race -shuffle=on -count=20 -cpu=1,4 ./cmd/benchsetup
 GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkReplenish$' -benchmem -benchtime=200ms -count=6 ./cmd/benchsetup
 ```
+
+## G60 · Allocation Budget · 2026-12-28
+
+Stacked on [G59 #61](https://github.com/babyplug/GoScope/pull/61) at 4fa7d455873b26100f1e26267872eaf3bdd76e5f. Verified parent tree 8c3f4adb5fa626cffc5aae7b0d7af51d6992563e. [Thai guide with CI example](docs/G60-allocation-budget.md)
+
+Both paths return the same 128 ordered IDs from 256 synthetic SKUs. Fixture creation and verification stay outside testing.AllocsPerRun (one warm-up, 100 measured calls, P=1). Go 1.24.4 linux/amd64 on AMD EPYC 9V74. The inclusive ceiling allows one allocation above the preallocated baseline. TestExpectedRegressionRejected requires the budget error when reservation is removed. No timing or byte budget.
+
+```text
+go1.24.4 linux/amd64 rows=256 matches=128 identical=true runs=100 ceiling=2
+baseline allocs/op=1 headroom=+1
+regression allocs/op=8 headroom=-6
+expected rejection: allocation budget exceeded: 8 > 2
+```
+
+Passed tests, vet and race ×3 across 60 packages plus focused shuffle and race stress. No budget checks skipped. Normal and race demo outputs matched. G01–G51 HTML handbook unchanged.
+
+```sh
+go run ./cmd/allocbudget
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 ./cmd/allocbudget
+go test -race -shuffle=on -count=20 -cpu=1,4 ./cmd/allocbudget
+```

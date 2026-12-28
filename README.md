@@ -411,3 +411,12 @@ go run ./cmd/benchdiff "$d/compare-AB-A.txt" "$d/compare-AB-B.txt"
 go run ./cmd/benchsetup
 GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkReplenish$' -benchmem -benchtime=200ms -count=6 ./cmd/benchsetup
 ```
+
+## G60 · Allocation Budget
+
+กรอง SKU ที่ใกล้หมดได้รหัสตรงกันทุกตัว แต่ทำไม CI จึงควรเตือนเมื่อเอา `make` ออก? [ดูวิธีตั้งเพดานและทดสอบว่าเราจับ regression ได้จริง](docs/G60-allocation-budget.md) ตัวอย่างนี้วัดต่อชุด 256 SKU ด้วย `testing.AllocsPerRun` บน Go 1.24.4
+
+```sh
+go run ./cmd/allocbudget
+go test -count=1 -v ./cmd/allocbudget
+```

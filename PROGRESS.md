@@ -2501,3 +2501,29 @@ go test -race -count=3 ./...
 go test -shuffle=on -count=100 ./cmd/allocbudget
 go test -race -shuffle=on -count=20 -cpu=1,4 ./cmd/allocbudget
 ```
+
+## G61 · Heap Profile Detective · 2026-12-28
+
+Stacked on [G60 #62](https://github.com/babyplug/GoScope/pull/62) at d79456f5dd500d8f861598fa2b620437aeea418e. Verified parent tree 838d92f10a3510ef9ae37ed2ec843f0b08c3d025. [Thai guide with top, list and raw evidence](docs/G61-heap-profile-detective.md)
+
+Go 1.24.4 linux/amd64, GOMAXPROCS=1, MemProfileRate=1. One heap profile after two forced GCs with the cache kept alive through capture.
+
+- Requested payloads were 4,096 temporary 8 KiB buffers and 32 retained 128 KiB pages. Checksum 522240.
+- Measured alloc_space flat for main.scratch was 33,554,560 B at line 24. Raw showed 33,554,432 B of buffers plus 16 B and 112 B on that stack, all with zero inuse_space.
+- Measured main.cache flat was 4,195,200 B in both views, including 896 B at line 40 and 4,194,304 B at line 42. It accounted for 99.15% of profile inuse_space. These are process heap profile observations, distinct from RSS and peak memory.
+- Passed test, vet and race ×3 across 61 packages and focused shuffle/race tests. Kept the G01–G51 HTML handbook unchanged.
+
+```sh
+out=$(mktemp -d)
+go build -o "$out/lab" ./cmd/heapdetective
+GOMAXPROCS=1 GODEBUG=memprofilerate=1 "$out/lab" "$out/heap.pprof"
+for metric in alloc_space inuse_space; do
+  go tool pprof -sample_index="$metric" -unit=bytes -top "$out/lab" "$out/heap.pprof"
+  go tool pprof -sample_index="$metric" -unit=bytes -list='main\.(scratch|cache)$' "$out/lab" "$out/heap.pprof"
+done
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=10 ./cmd/heapdetective
+go test -race -shuffle=on -count=5 ./cmd/heapdetective
+```

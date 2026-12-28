@@ -2378,3 +2378,21 @@ buffer=0 attempts=2 accepted=19 calls=2 written=19 err=write row 2: injected sin
 buffer=40 attempts=3 accepted=40 calls=1 written=19 err=write row 3: injected sink failure
 buffer=64 attempts=4 accepted=64 calls=1 written=19 err=final flush: injected sink failure
 ```
+
+## G56 · Compression Threshold · 2026-12-28
+
+Stacked on [G55 #57](https://github.com/babyplug/GoScope/pull/57) at 60f400bcfe34a407c688c79587b6761828e9da23. Verified parent tree 347af54cca79e61f2a5b039332c9b27647db19c8. [Thai guide with all 24 measurements, ranges and modeled transfer times](docs/G56-compression-threshold.md)
+
+- Measured on Go 1.24.4 linux/amd64, AMD EPYC 9V74, GOMAXPROCS=1. Five separately timed batches of 64 fresh encodes per case with rotating order. Compared plain copies and gzip speed/default/best using repeat and seeded random JSON at 128, 4,096 and 65,536 bytes. Verified all 7,680 bodies byte for byte outside timing.
+- For 4,096 bytes of random JSON (seed 56), plain vs default gave 4,096 vs 3,129 bytes. Elapsed µs per body (median [min,max]) were 0.210 [0.204,0.752] vs 80.605 [78.972,89.298]. Linux process CPU µs were 0.234 [0.219,0.766] vs 80.641 [78.984,89.328].
+- Serial encoding plus modeled body transfer puts this crossover near 96.2 Mbps. At 100 Mbps the totals were 327.89 vs 330.93 µs. Repeated JSON of the same size compressed to 70 bytes with default and modeled 51.49 µs total. No real network timing or universal size cutoff.
+- Tests, vet and race ×3 passed across 56 packages. Focused shuffle and race stress passed. Preserved G01–G51 HTML handbook.
+
+```sh
+GOMAXPROCS=1 go run ./cmd/compressionthreshold
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=50 -timeout=120s ./cmd/compressionthreshold
+go test -race -shuffle=on -count=10 -cpu=1,4 -timeout=120s ./cmd/compressionthreshold
+```

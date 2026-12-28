@@ -402,3 +402,12 @@ d=cmd/benchnoise/testdata
 go run ./cmd/benchdiff "$d/control-AB-A.txt" "$d/control-AB-B.txt"
 go run ./cmd/benchdiff "$d/compare-AB-A.txt" "$d/compare-AB-B.txt"
 ```
+
+## G59 · Benchmark Setup Trap
+
+ถ้า benchmark บอกว่า worker เติมสต็อกจองหน่วยความจำ 128 KiB ต่อครั้ง เรากำลังวัดลูปคำนวณหรือรวมการสร้างข้อมูลทดสอบด้วย? [ลองย้ายจุดสร้างข้อมูล 8,192 SKU แล้วอ่านผล ResetTimer ทีละขั้น](docs/G59-benchmark-setup-trap.md) ทั้งสองแบบต้องคำนวณได้ 54,345 ชิ้นเท่ากัน
+
+```sh
+go run ./cmd/benchsetup
+GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkReplenish$' -benchmem -benchtime=200ms -count=6 ./cmd/benchsetup
+```

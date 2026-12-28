@@ -383,3 +383,12 @@ API ตอบ JSON ขนาด 4 KiB เท่ากัน แต่ทำไ�
 ```sh
 GOMAXPROCS=1 go run ./cmd/compressionthreshold
 ```
+
+## G57 · Time Boundary Lab
+
+ทำไมรายงานยอดขายนิวยอร์กที่เริ่มตอนเที่ยงคืนแล้วบวก 24 ชั่วโมงถึงนับ order ของวันถัดไปได้? [ไล่ดูเวลา UTC และเวลาหน้าร้านทีละรายการใน G57](docs/G57-time-boundary.md) เทียบกรุงเทพฯ กับวันที่นิวยอร์กมี 23 และ 25 ชั่วโมง พร้อมตัวอย่างส่งขอบวันให้ SQL
+
+```sh
+go run ./cmd/timeboundary
+go test -count=1 ./cmd/timeboundary
+```

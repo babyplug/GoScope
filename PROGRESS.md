@@ -2396,3 +2396,30 @@ go test -race -count=3 ./...
 go test -shuffle=on -count=50 -timeout=120s ./cmd/compressionthreshold
 go test -race -shuffle=on -count=10 -cpu=1,4 -timeout=120s ./cmd/compressionthreshold
 ```
+
+## G57 · Time Boundary Lab · 2026-12-28
+
+Stacked on [G56 #58](https://github.com/babyplug/GoScope/pull/58) at df860dc4918f918ee9f8a015c3f7f3e22ade1f09. Verified parent tree 367ce2cb605d714c92315a31b2b51b474ae9f5f6. [Thai guide with timelines, complete output and a PostgreSQL example](docs/G57-time-boundary.md)
+
+- Compared half-open windows using local AddDate and midnight plus 24h. All 19 synthetic UTC orders matched exactly one local calendar date. Target-day counts and minor-unit sums from Go 1.24.4 linux/amd64 follow below.
+- Bangkok 2024-02-29 (24h) agreed across the month boundary. New York 2024-03-10 (23h) double-counted O6 and O7 across midnight-anchored fixed reports. On 2024-11-03 (25h) those fixed reports missed O5 and O6. Both distinct 01:30 instants were counted. Chaining fixed windows from their previous end instead keeps coverage but shifts the local cutoff.
+- Checked 2,928 boundary probes across every 2024 date in both zones. Test, vet and race ×3 passed across 57 packages. Focused shuffled and race stress passed. Normal and race demo output matched byte for byte with a changed host TZ. Preserved G01–G51 HTML handbook.
+
+```sh
+go run ./cmd/timeboundary
+TZ=Pacific/Honolulu go run -race ./cmd/timeboundary
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=120s ./cmd/timeboundary
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -timeout=120s ./cmd/timeboundary
+```
+
+```text
+Asia/Bangkok 2024-02-29 start=2024-02-29T00:00:00+07:00 calendarEnd=2024-03-01T00:00:00+07:00 (24h0m0s) fixedEnd=2024-03-01T00:00:00+07:00
+target count/amount calendar=2/500 fixed24=2/500
+America/New_York 2024-03-10 start=2024-03-10T00:00:00-05:00 calendarEnd=2024-03-11T00:00:00-04:00 (23h0m0s) fixedEnd=2024-03-11T01:00:00-04:00
+target count/amount calendar=4/1400 fixed24=6/2700
+America/New_York 2024-11-03 start=2024-11-03T00:00:00-04:00 calendarEnd=2024-11-04T00:00:00-05:00 (25h0m0s) fixedEnd=2024-11-03T23:00:00-05:00
+target count/amount calendar=5/2000 fixed24=3/900
+```

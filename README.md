@@ -371,3 +371,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G54 · Bounded Request Body
 
 ถ้า 64 ไบต์แรกเป็น JSON ที่ใช้ได้ แต่ยังมีไบต์ที่ 65 ตามมา จะกันไม่ให้ระบบเพิ่มสต็อกได้อย่างไร? [ทดลองส่งทั้งแบบมี Content-Length และแบบ chunked เทียบจำนวนไบต์ที่อ่านกับจำนวนครั้งที่เรียก business logic ใน `cmd/boundedbody`](docs/G54-bounded-request-body.md)
+
+## G55 · Buffered Output
+
+ถ้า `Write` รับ order ครบทุกแถวแล้ว ทำไมไฟล์ที่ปลายทางถึงมีแค่หนึ่งแถวกับอีกสามไบต์? [ลองส่งออกทีละแถวทั้งแบบเขียนตรงและผ่าน bufio.Writer แล้วไล่ดูว่าเมื่อไรต้องตรวจ error จาก Flush ใน `cmd/bufferedoutput`](docs/G55-buffered-output.md)

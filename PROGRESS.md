@@ -2348,3 +2348,33 @@ malformed sent=7 length=-1 chunked=true read=7 delivered=7 status=400 outcome=in
 empty sent=0 length=0 chunked=false read=0 delivered=0 status=400 outcome=invalid-payload calls=0
 empty sent=0 length=-1 chunked=true read=0 delivered=0 status=400 outcome=invalid-payload calls=0
 ```
+
+## G55 · Buffered Output · 2026-12-28
+
+Stacked on [G54 #56](https://github.com/babyplug/GoScope/pull/56) at b7bf35d34a6ee6ab779657b6aba9feb572190ac7. Verified parent tree afca0c1a0b31d374aba525656352f48fbd2748c3. [Thai guide](docs/G55-buffered-output.md)
+
+Exported 1,001 synthetic orders one row at a time. All successful paths produced identical 16,016-byte output. Direct and 64/256/4096-byte buffered variants made 1,001/251/63/4 underlying Write calls respectively. These are in-memory counts only. With a sink that fails after 19 bytes, the 64-byte buffer accepted all four rows before the final Flush reported failure. Tests also cover direct and mid-loop failures, short writes, empty exports and size bounds.
+
+Go 1.24.4 linux/amd64 passed tests, vet and three race runs across all 55 packages. Focused shuffled tests and race stress passed. Normal and race demos matched byte for byte. The G01–G51 HTML handbook is unchanged.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/bufferedoutput
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -timeout=90s ./cmd/bufferedoutput
+go run ./cmd/bufferedoutput
+go run -race ./cmd/bufferedoutput
+```
+
+```text
+orders=1001 rowBytes=16 buffer=0 means direct
+buffer=0 attempts=1001 accepted=16016 tail=0 calls=1001 written=16016 match=true
+buffer=64 attempts=1001 accepted=16016 tail=16 calls=251 written=16016 match=true
+buffer=256 attempts=1001 accepted=16016 tail=144 calls=63 written=16016 match=true
+buffer=4096 attempts=1001 accepted=16016 tail=3728 calls=4 written=16016 match=true
+orders=4 failAfter=19
+buffer=0 attempts=2 accepted=19 calls=2 written=19 err=write row 2: injected sink failure
+buffer=40 attempts=3 accepted=40 calls=1 written=19 err=write row 3: injected sink failure
+buffer=64 attempts=4 accepted=64 calls=1 written=19 err=final flush: injected sink failure
+```

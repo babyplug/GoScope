@@ -2452,3 +2452,28 @@ for pair in control-AB control-BA compare-AB compare-BA; do
   go run ./cmd/benchdiff "$d/$pair-A.txt" "$d/$pair-B.txt"
 done
 ```
+
+## G59 · Benchmark Setup Trap · 2026-12-28
+
+Stacked on [G58 #60](https://github.com/babyplug/GoScope/pull/60) at 49dd4d2294df5c7cec59aa3101699ba711ac9312. Verified parent tree a881b2d0f51c0156791b8919dc1317974facf1a7. [Thai guide, alternating schedule and all 12 benchmark rows](docs/G59-benchmark-setup-trap.md)
+
+Both paths sum shortages for 8,192 synthetic SKUs to 54,345 units. BuildAndScan creates a fresh snapshot per op. ScanOnly creates one per sub-benchmark invocation before ResetTimer. Both stop timing before checking the final total.
+
+Go 1.24.4 linux/amd64, AMD EPYC 9V74, GOMAXPROCS=1. Six samples per method in separate processes, alternating AB/BA pairs, 200 ms target. Allocation metrics were constant within each method. The two scopes measure different work around the same scan.
+
+| Scope | Median ns/op [min–max] | B/op | allocs/op |
+|---|---:|---:|---:|
+| BuildAndScan | 28,146.5 [26,172–35,902] | 131,072 | 1 |
+| ScanOnly | 5,115.5 [4,716–5,574] | 0 | 0 |
+
+Passed tests, vet and race ×3 across 59 packages plus focused shuffle and race stress. Normal and race demos matched. G01–G51 HTML handbook unchanged.
+
+```sh
+go run ./cmd/benchsetup
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 ./cmd/benchsetup
+go test -race -shuffle=on -count=20 -cpu=1,4 ./cmd/benchsetup
+GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkReplenish$' -benchmem -benchtime=200ms -count=6 ./cmd/benchsetup
+```

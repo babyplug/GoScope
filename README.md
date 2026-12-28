@@ -367,3 +367,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G53 · Graceful HTTP Shutdown
 
 ถ้า `Shutdown` คืน `context deadline exceeded` แล้ว handler ที่กำลังตรวจสต็อกยังตอบ 200 ได้ไหม? [ทดลองปิด listener ขณะคำขอเดิมค้างอยู่ ลองต่อ TCP ใหม่ แล้วเทียบเวลาที่ Shutdown คืนค่ากับเวลาที่ handler ออกจริงใน `cmd/gracefulhttp`](docs/G53-graceful-http-shutdown.md)
+
+## G54 · Bounded Request Body
+
+ถ้า 64 ไบต์แรกเป็น JSON ที่ใช้ได้ แต่ยังมีไบต์ที่ 65 ตามมา จะกันไม่ให้ระบบเพิ่มสต็อกได้อย่างไร? [ทดลองส่งทั้งแบบมี Content-Length และแบบ chunked เทียบจำนวนไบต์ที่อ่านกับจำนวนครั้งที่เรียก business logic ใน `cmd/boundedbody`](docs/G54-bounded-request-body.md)

@@ -2317,3 +2317,34 @@ finish-after budget=20ms listener=closed dial=refused
   Shutdown=context deadline exceeded returnedAt=20.933879ms activeAtReturn=true
   handlerExitAt=20.946558ms client=200 body="stock checked\n"
 ```
+
+## G54 · Bounded Request Body · 2026-12-28
+
+Stacked on [G53 #55](https://github.com/babyplug/GoScope/pull/55) at b95400e4b35e04491dbca405af91d77531db39d9. Verified parent tree 3bf379d4f2366eabb486ad665254d25dc5b1378f. [Thai guide](docs/G54-bounded-request-body.md)
+
+Synthetic stock JSON over real HTTP/1.1 loopback. The valid 64-byte payload and the 65-byte payload differ only by one trailing space. Known oversized lengths are rejected before application reads. For oversized chunked input MaxBytesReader reads one extra byte, returns at most 64 bytes and signals a size error. The handler discards that prefix. Counts exclude transport framing, buffering and cleanup drains. A separate headers-only Expect test reads the final 413 response without uploading a body.
+
+Tests verify framing, exact counts, business calls and values, empty and malformed bodies, trailing JSON, short reads, interrupted streams and body closure. Go 1.24.4 linux/amd64 passed tests, vet and three race runs across 54 packages. Focused shuffled and race stress passed. Normal and race CLI output matched byte for byte. The G01–G51 HTML handbook is unchanged.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=20 -timeout=90s ./cmd/boundedbody
+go test -race -shuffle=on -count=10 -cpu=1,4,9 -timeout=90s ./cmd/boundedbody
+go test -race -shuffle=on -count=100 -run 'TestBodyLifecycle|TestBusinessInput' ./cmd/boundedbody
+go run ./cmd/boundedbody
+go run -race ./cmd/boundedbody
+```
+
+```text
+limit=64 bytes
+exact sent=64 length=64 chunked=false read=64 delivered=64 status=200 outcome=accepted calls=1
+exact sent=64 length=-1 chunked=true read=64 delivered=64 status=200 outcome=accepted calls=1
+over sent=65 length=65 chunked=false read=0 delivered=0 status=413 outcome=length-over calls=0
+over sent=65 length=-1 chunked=true read=65 delivered=64 status=413 outcome=read-over calls=0
+malformed sent=7 length=7 chunked=false read=7 delivered=7 status=400 outcome=invalid-payload calls=0
+malformed sent=7 length=-1 chunked=true read=7 delivered=7 status=400 outcome=invalid-payload calls=0
+empty sent=0 length=0 chunked=false read=0 delivered=0 status=400 outcome=invalid-payload calls=0
+empty sent=0 length=-1 chunked=true read=0 delivered=0 status=400 outcome=invalid-payload calls=0
+```

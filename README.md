@@ -359,3 +359,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G51 · Short Reads
 
 ทำไม `Read` คืน 4 ไบต์โดยไม่มี error ทั้งที่ต้องอ่าน 7 ไบต์ และทำไม EOF จึงมาพร้อมข้อมูลได้? [ลองอ่านเฟรมที่ขาดกลางทางและเฟรมสมบูรณ์ด้วย `io.ReadFull` ใน `cmd/shortreads`](docs/G51-short-reads.md)
+
+## G52 · Defer in a Loop
+
+ถ้า worker ยืม connection ทีละรายการแล้วเขียน `defer conn.Close()` ในลูป ทำไมถึงใช้ช่องใน pool หมดได้ทั้งที่ทำงานทีละชิ้น? [ไล่ลำดับการปิดและวัดจำนวนที่เปิดค้างสูงสุดใน `cmd/deferloop` ทั้งตอนทำครบและพลาดกลางทาง](docs/G52-defer-in-a-loop.md)

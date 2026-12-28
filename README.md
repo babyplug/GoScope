@@ -432,3 +432,12 @@ GOMAXPROCS=1 GODEBUG=memprofilerate=1 "$out/lab" "$out/heap.pprof"
 go tool pprof -sample_index=alloc_space -top "$out/lab" "$out/heap.pprof"
 go tool pprof -sample_index=inuse_space -top "$out/lab" "$out/heap.pprof"
 ```
+
+## G62 · Goroutine Stack Groups
+
+ระบายคิวงานแล้วทำไมยังมี goroutine ค้าง? [จับ stack จริงสี่จังหวะแล้วแยกผู้รอรับงานกับผู้รอส่งผล](docs/G62-goroutine-stack-groups.md) ดูว่ากลุ่มไหนยังรอหลังปล่อยกลุ่มแรก และตรวจว่าทั้งหกตัวจบงานครบ
+
+```sh
+go run ./cmd/stackgroups
+go test -count=1 -v ./cmd/stackgroups
+```

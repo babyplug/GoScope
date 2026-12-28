@@ -1,0 +1,11 @@
+goversion: go1.24.4
+gomaxprocs: 1
+goos: linux
+goarch: amd64
+pkg: github.com/babyplug/GoScope/cmd/benchnoise
+cpu: AMD EPYC 9V74 80-Core Processor
+BenchmarkOrders 	   75668	      2325 ns/op	       0 B/op	       0 allocs/op
+BenchmarkOrders 	   78805	      2320 ns/op	       0 B/op	       0 allocs/op
+BenchmarkOrders 	   77155	      2379 ns/op	       0 B/op	       0 allocs/op
+BenchmarkOrders 	   77773	      2400 ns/op	       0 B/op	       0 allocs/op
+BenchmarkOrders 	   74568	      2526 ns/op	       0 B/op	       0 allocs/op

@@ -2527,3 +2527,29 @@ go test -race -count=3 ./...
 go test -shuffle=on -count=10 ./cmd/heapdetective
 go test -race -shuffle=on -count=5 ./cmd/heapdetective
 ```
+
+## G62 · Goroutine Stack Groups · 2026-12-28
+
+Stacked on [G61 #63](https://github.com/babyplug/GoScope/pull/63) at f08045a3df8c299bb0642426b0aece2792c876aa. Verified parent tree c49eafdfce9f1ce5bd411524433bf8ee0a7726fc. [Thai walkthrough](docs/G62-goroutine-stack-groups.md)
+
+Go 1.24.4 linux/amd64. Captured runtime.Stack with all=true and grouped by wait state and named top frame. The two result senders remained blocked after all four job receivers finished. Draining both results joined all six workers. Full buffers retry up to 1 MiB before returning an error. Tests cover fixture parsing, real snapshots, truncation and cleanup on failure.
+
+```text
+phase waitForJob[chan receive] sendResult[chan send]
+before 0 0
+waiting 4 2
+jobs-drained 0 2
+after 0 0
+joined=6/6
+```
+
+Test, vet and race ×3 passed across 62 packages. Focused shuffle and race stress passed. Normal and race demos matched. G01–G51 HTML handbook unchanged.
+
+```sh
+go run ./cmd/stackgroups
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=50 -cpu=1,4 -timeout=60s ./cmd/stackgroups
+go test -race -shuffle=on -count=10 -cpu=1,4 -timeout=60s ./cmd/stackgroups
+```

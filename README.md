@@ -392,3 +392,13 @@ GOMAXPROCS=1 go run ./cmd/compressionthreshold
 go run ./cmd/timeboundary
 go test -count=1 ./cmd/timeboundary
 ```
+
+## G58 · Benchmark Noise
+
+ถ้ารันโค้ดเดียวกันสองฝั่งแล้ว G17 บอกว่าช้าลง 13.89% เราควรตีความผลต่าง 7.23% ของโค้ดใหม่อย่างไร? [ทดลอง A/A ก่อน A/B แล้วสลับลำดับ AB กับ BA](docs/G58-benchmark-noise.md) มีไฟล์จริง 40 ตัวอย่างให้ลองอ่านด้วย [G17](docs/G17-benchmark-comparison.md) ทันที
+
+```sh
+d=cmd/benchnoise/testdata
+go run ./cmd/benchdiff "$d/control-AB-A.txt" "$d/control-AB-B.txt"
+go run ./cmd/benchdiff "$d/compare-AB-A.txt" "$d/compare-AB-B.txt"
+```

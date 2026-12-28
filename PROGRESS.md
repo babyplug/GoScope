@@ -2423,3 +2423,32 @@ target count/amount calendar=4/1400 fixed24=6/2700
 America/New_York 2024-11-03 start=2024-11-03T00:00:00-04:00 calendarEnd=2024-11-04T00:00:00-05:00 (25h0m0s) fixedEnd=2024-11-03T23:00:00-05:00
 target count/amount calendar=5/2000 fixed24=3/900
 ```
+
+## G58 · Benchmark Noise · 2026-12-28
+
+Stacked on [G57 #59](https://github.com/babyplug/GoScope/pull/59) at 0d0768f4fead1ecb0f61d71200eee9bb1ea48ed4. Verified parent tree ae555427d399c272a106571bba235f75c121a38e. [Thai guide and interpretation](docs/G58-benchmark-noise.md) · [Eight raw G17 inputs](cmd/benchnoise/testdata)
+
+- Each BenchmarkOrders op sums the same 4,096 synthetic orders to 81,562,195 minor units. The A/A control runs indexed on both sides before A/B compares indexed and range by value. One test binary, 40 sequential processes, five AB and five BA pairs per phase. Go 1.24.4 linux/amd64, AMD EPYC 9V74, GOMAXPROCS=1, 150ms benchmark target.
+- G17 medians [min–max] in ns/op follow below. Each comparison keeps A as baseline even in BA. The direction changed across order groups for both phases. Descriptive observations only. All rows reported 0 B/op and 0 allocs/op.
+- Passed test, vet and race ×3 across 58 packages plus focused shuffle and race stress. Preserved G17 and the G01–G51 HTML handbook.
+
+| Phase/order | A | B | Change |
+|---|---:|---:|---:|
+| A/A AB | 2463 [2335–2551] | 2805 [2341–2896] | +13.89% |
+| A/A BA | 2385 [2296–2586] | 2364 [2317–2603] | −0.88% |
+| A/B AB | 2379 [2320–2526] | 2551 [2330–2620] | +7.23% |
+| A/B BA | 2474 [2303–2598] | 2430 [2272–2600] | −1.78% |
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/benchnoise
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -timeout=90s ./cmd/benchnoise
+out=$(mktemp -d)
+GOMAXPROCS=1 go run ./cmd/benchnoise "$out/logs"
+d=cmd/benchnoise/testdata
+for pair in control-AB control-BA compare-AB compare-BA; do
+  go run ./cmd/benchdiff "$d/$pair-A.txt" "$d/$pair-B.txt"
+done
+```

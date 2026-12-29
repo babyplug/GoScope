@@ -1564,3 +1564,26 @@ retry repeat attempts=2
   caller=3 config={host:cache.local port:6379} err=<nil>
   caller=4 config={host:cache.local port:6379} err=<nil>
 ```
+
+## G36 · Pipeline Shutdown · 2026-12-28
+
+Stacked on [G35 #36](https://github.com/babyplug/GoScope/pull/36) at 136b2a955d4a2fb24931b4f46faef0eb9aea5b9e. Parent tree 3ba3883f57a736d04d2a9372defbd9a987cb6da3. See the [Thai guide](docs/G36-pipeline-shutdown.md).
+
+Two producers, three transform workers, two consumers and two channel coordinators join before return. Each coordinator closes its channel after all senders for that channel exit. Acknowledgment of item zero gates the injected failure at index one. The caller receives the wrapped first cause and the accepted subset. The demo sorts by index only for display. Blocking callbacks must cooperate with cancellation.
+
+All 36 packages passed tests, vet and three race runs. Shuffled stress covers empty input, competing failures, parent cancellation, stalled receives and downstream failure while both sends are blocked at buffer sizes 0, 1 and 4. The ordinary binary at P=1,4,9 and the race-enabled demo produced byte-identical output on Go 1.24.4 linux/amd64.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/shutdown
+go test -race -shuffle=on -count=50 -cpu=1,4,9 -timeout=90s ./cmd/shutdown
+go run ./cmd/shutdown
+go run -race ./cmd/shutdown
+```
+
+```text
+complete=true accepted=[{0 20} {1 40} {2 60} {3 80}] joined=9/9 cause=<nil> injected=false
+complete=false accepted=[{0 20}] joined=9/9 cause=transform item 1: injected failure injected=true
+```

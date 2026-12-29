@@ -1777,3 +1777,60 @@ BenchmarkLookup/trial=5/string-prebuilt-4 524288 40.85 ns/op 0 B/op 0 allocs/op
 BenchmarkLookup/trial=5/struct-per-query-4 524288 27.91 ns/op 0 B/op 0 allocs/op
 BenchmarkLookup/trial=5/string-per-query-4 524288 121.1 ns/op 31 B/op 2 allocs/op
 ```
+
+## G40 · Sparse vs Dense Sets · 2026-12-28
+
+Stacked on [G39 #40](https://github.com/babyplug/GoScope/pull/40) at 14d72e2634181511c7da26d4f8d0128dfeacfa8c. Parent tree a59776402e8efa4e130a3e3f4a5b015e05d77757. See the [Thai guide](docs/G40-sparse-vs-dense-sets.md).
+
+Fixed 4,096 unique members, one hit and one miss per bucket, shuffled identically for both indexes. Validate spans and input sizes before allocation. Each bitset has at most 1 MiB of words. Tests cover zero, word boundaries, padding, duplicates, invalid input, extreme integers, deterministic traces and concurrent reads.
+
+All 40 packages passed tests, vet and three race runs. The normal and race-enabled demos produced identical output.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/idset
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -timeout=90s ./cmd/idset
+go run ./cmd/idset
+go run -race ./cmd/idset
+export GOMAXPROCS=4
+go test ./cmd/idset -run '^$' -bench '^BenchmarkBuild$' -benchmem -benchtime=128x -count=1 -timeout=90s
+go test ./cmd/idset -run '^$' -bench '^BenchmarkLookup$' -benchmem -benchtime=1048576x -count=1 -timeout=90s
+```
+
+Logical word storage only, excluding slice metadata and other allocations.
+
+```text
+members=4096 hits=4096 misses=4096
+span=8192 density=50.00000% bitset-word-bytes=1024 word-bytes/member=0.25 verified=8192
+span=131072 density=3.12500% bitset-word-bytes=16384 word-bytes/member=4.00 verified=8192
+span=1048576 density=0.39062% bitset-word-bytes=131072 word-bytes/member=32.00 verified=8192
+span=8388608 density=0.04883% bitset-word-bytes=1048576 word-bytes/member=256.00 verified=8192
+```
+
+Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, GOMAXPROCS=4. Five trials alternating which method runs first. Median [min, max]. Build includes validation and insertion. Measured bytes per member divide median build B/op by 4,096. These allocation deltas do not measure retained heap.
+
+| Span | Set | ns/build | B/build | allocs/build | B/member |
+|---:|---|---:|---:|---:|---:|
+| 8,192 | map | 97041.0 [86094.0, 248473.0] | 147824 [147824, 147824] | 18 [18, 18] | 36.09 |
+| 8,192 | bitset | 11076.0 [8787.0, 16932.0] | 1024 [1024, 1024] | 1 [1, 1] | 0.25 |
+| 131,072 | map | 122093.0 [96681.0, 348612.0] | 147824 [147824, 147824] | 18 [18, 18] | 36.09 |
+| 131,072 | bitset | 50790.0 [7922.0, 68709.0] | 16384 [16384, 16384] | 1 [1, 1] | 4.00 |
+| 1,048,576 | map | 99045.0 [77659.0, 115320.0] | 147824 [147824, 147824] | 18 [18, 18] | 36.09 |
+| 1,048,576 | bitset | 33861.0 [31289.0, 100551.0] | 131072 [131072, 131072] | 1 [1, 1] | 32.00 |
+| 8,388,608 | map | 93168.0 [78517.0, 101817.0] | 147824 [147824, 147825] | 18 [18, 18] | 36.09 |
+| 8,388,608 | bitset | 107195.0 [74327.0, 117254.0] | 1048579 [1048577, 1048582] | 1 [1, 1] | 256.00 |
+
+Lookup excludes construction and repeats the same 8,192 queries 128 times per trial. Local observations without speed thresholds.
+
+| Span | Set | ns/lookup | B/lookup | allocs/lookup |
+|---:|---|---:|---:|---:|
+| 8,192 | map | 8.486 [8.33, 9.012] | 0 [0, 0] | 0 [0, 0] |
+| 8,192 | bitset | 2.096 [2.081, 2.28] | 0 [0, 0] | 0 [0, 0] |
+| 131,072 | map | 8.415 [8.24, 8.935] | 0 [0, 0] | 0 [0, 0] |
+| 131,072 | bitset | 2.155 [2.104, 2.511] | 0 [0, 0] | 0 [0, 0] |
+| 1,048,576 | map | 8.891 [8.329, 9.357] | 0 [0, 0] | 0 [0, 0] |
+| 1,048,576 | bitset | 2.302 [2.164, 2.422] | 0 [0, 0] | 0 [0, 0] |
+| 8,388,608 | map | 8.394 [8.11, 8.894] | 0 [0, 0] | 0 [0, 0] |
+| 8,388,608 | bitset | 2.704 [2.562, 2.805] | 0 [0, 0] | 0 [0, 0] |

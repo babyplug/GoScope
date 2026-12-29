@@ -269,3 +269,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G29 · Read-mostly Config
 
 ถ้าเปลี่ยนโควตาระหว่าง request จะป้องกันการใช้เพดานเก่าคู่กับเวอร์ชันใหม่ได้อย่างไร? [ลองสลับ config ระหว่างที่มีคนอ่าน แล้วเทียบ RWMutex กับ atomic.Pointer ใน `cmd/readconfig`](docs/G29-read-mostly-config.md)
+
+## G30 · Sharded Map
+
+ถ้าแบ่ง map เป็น 64 ส่วน แต่ 3 ใน 4 คำสั่งเจาะจงคีย์เดียว จะกระจายงานได้แค่ไหน? [เทียบ throughput และสัดส่วนงานของ shard ที่รับงานมากที่สุดใน `cmd/shardmap`](docs/G30-sharded-map.md)

@@ -1643,3 +1643,73 @@ W1 release B
 W1 release A
 completed=2 reaped=true
 ```
+
+## G38 · Slice vs Map Lookup · 2026-12-28
+
+Stacked on [G37 #38](https://github.com/babyplug/GoScope/pull/38) at 4485ddbba26110aeba590aa881f532ee4fa35a24. Parent tree a4dac9294d31db52c4bcb109723c116aeff2a1c9. See the [Thai guide](docs/G38-slice-vs-map.md).
+
+Every method receives the same unique shuffled records and identical 4,096-query traces. Check price and found status outside timing. Linear uses the existing slice. Binary copies and sorts. Map builds a fresh pre-sized price index. Break-even is the ceiling of median extra build ns divided by median savings per query against linear. Overlapping lookup ranges are marked noisy. A slower index with disjoint ranges has no positive crossover.
+
+All 38 packages passed tests, vet and three race runs. Focused tests include empty and singleton catalogs, zero price, boundary hits and misses, immutable input, mixed concurrent shuffles and synthetic crossover calculations.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=10 -timeout=90s ./cmd/skulookup
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -run 'TestBoundaries|TestConcurrentShuffles|TestCrossover' -timeout=90s ./cmd/skulookup
+export GOMAXPROCS=4
+go run ./cmd/skulookup
+go test ./cmd/skulookup -run '^$' -bench '^BenchmarkBuild$' -benchmem -benchtime=128x -count=5 -timeout=90s
+go test ./cmd/skulookup -run '^$' -bench '^BenchmarkQuery$' -benchmem -benchtime=16384x -count=5 -timeout=90s
+```
+
+AMD EPYC 9V74 80-Core Processor. Five trials alternating the two builds and rotating query order across methods. Each lookup pass repeats the trace 32, 4 or 1 times for 8, 128 or 2,048 SKUs respectively. Single-threaded local observations, no speed assertions.
+
+```text
+go1.24.4 linux/amd64 GOMAXPROCS=4 queries=4096 trials=5 median [min,max]
+n=8 build-ns binary=220.11 [158.14,286.59] map=195.54 [181.26,550.85]
+hit=0% linear ns/query=29.36 [27.70,29.86] break-even=-
+hit=0% binary ns/query=22.51 [22.07,24.49] break-even=33
+hit=0% map ns/query=13.40 [12.40,14.95] break-even=13
+hit=50% linear ns/query=26.57 [23.74,30.68] break-even=-
+hit=50% binary ns/query=26.84 [24.05,30.32] break-even=noisy
+hit=50% map ns/query=13.42 [13.20,16.27] break-even=15
+hit=100% linear ns/query=24.58 [19.29,27.60] break-even=-
+hit=100% binary ns/query=27.16 [23.83,28.96] break-even=noisy
+hit=100% map ns/query=15.44 [13.12,21.62] break-even=noisy
+n=128 build-ns binary=5596.62 [4884.05,6359.00] map=3564.91 [2844.50,4887.97]
+hit=0% linear ns/query=436.08 [404.43,520.96] break-even=-
+hit=0% binary ns/query=64.71 [56.11,87.82] break-even=16
+hit=0% map ns/query=10.26 [9.90,13.94] break-even=9
+hit=50% linear ns/query=330.00 [304.83,350.34] break-even=-
+hit=50% binary ns/query=66.41 [55.75,81.31] break-even=22
+hit=50% map ns/query=15.67 [13.15,25.24] break-even=12
+hit=100% linear ns/query=215.79 [213.67,223.17] break-even=-
+hit=100% binary ns/query=67.99 [53.70,74.43] break-even=38
+hit=100% map ns/query=12.07 [11.96,13.10] break-even=18
+n=2048 build-ns binary=150786.06 [142559.09,190690.03] map=63436.44 [49484.12,65217.44]
+hit=0% linear ns/query=6599.24 [6522.04,8041.30] break-even=-
+hit=0% binary ns/query=125.49 [105.66,133.14] break-even=24
+hit=0% map ns/query=23.94 [13.73,39.50] break-even=10
+hit=50% linear ns/query=4747.20 [4611.74,5550.00] break-even=-
+hit=50% binary ns/query=120.70 [105.43,140.87] break-even=33
+hit=50% map ns/query=37.54 [22.78,42.73] break-even=14
+hit=100% linear ns/query=3218.69 [3039.88,3332.69] break-even=-
+hit=100% binary ns/query=111.68 [105.22,154.40] break-even=49
+hit=100% map ns/query=29.56 [17.01,32.79] break-even=20
+```
+
+BenchmarkBuild median [min,max] across five runs. BenchmarkQuery measured 0 B/op and 0 allocs/op for all 27 cases in all five runs. These are allocations during the operation, not retained heap measurements.
+
+| SKUs | Method | B/op | allocs/op |
+|---:|---|---:|---:|
+| 8 | linear | 0 [0,0] | 0 [0,0] |
+| 8 | binary | 192 [192,192] | 1 [1,1] |
+| 8 | map | 256 [256,256] | 2 [2,2] |
+| 128 | linear | 0 [0,0] | 0 [0,0] |
+| 128 | binary | 3200 [3200,3200] | 1 [1,1] |
+| 128 | map | 6616 [6616,6616] | 4 [4,4] |
+| 2048 | linear | 0 [0,0] | 0 [0,0] |
+| 2048 | binary | 49152 [49152,49152] | 1 [1,1] |
+| 2048 | map | 109264 [109264,109265] | 10 [10,10] |

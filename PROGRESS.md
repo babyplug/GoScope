@@ -1834,3 +1834,42 @@ Lookup excludes construction and repeats the same 8,192 queries 128 times per tr
 | 1,048,576 | bitset | 2.302 [2.164, 2.422] | 0 [0, 0] | 0 [0, 0] |
 | 8,388,608 | map | 8.394 [8.11, 8.894] | 0 [0, 0] | 0 [0, 0] |
 | 8,388,608 | bitset | 2.704 [2.562, 2.805] | 0 [0, 0] | 0 [0, 0] |
+
+## G41 · Top-K Products · 2026-12-28
+
+Stacked on [G40 #41](https://github.com/babyplug/GoScope/pull/41) at ca74b71c5059fb662311821c4a4b14a230379f7d. Verified parent tree 788cf7178dd94c33f4e4cc1cee096394be826e8c. [Thai guide](docs/G41-top-k-products.md)
+
+Compare full sort and a bounded max heap on identical shuffled store records (seed 41). Both return detached copies ordered by distance in meters then unique store ID. Setup rejects duplicate IDs and negative distances. Tests include hand-ranked cutoffs, a separate rank-counting oracle across three seeds, invalid k, empty and oversized queries, input ownership and concurrent reads.
+
+All 41 packages passed tests, vet and three race runs. Focused shuffle and race stress passed. The regular and race demos produced identical output.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/topk
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -timeout=90s ./cmd/topk
+go run ./cmd/topk
+go run -race ./cmd/topk
+GOMAXPROCS=4 go test ./cmd/topk -run '^$' -bench '^BenchmarkClosest$' -benchmem -benchtime=150ms -count=1 -timeout=90s
+```
+
+```text
+n=100 matched=10 (ID/meters) 3/225 83/232 79/383 84/559 94/797 66/951 28/1038 47/1048 40/1097 89/1183
+n=1000 matched=10 (ID/meters) 429/14 521/53 685/60 474/64 646/110 802/129 911/154 170/168 3/225 83/232
+n=10000 matched=10 (ID/meters) 7797/1 8065/1 6027/2 1032/4 1204/5 6825/10 2678/11 5252/11 1021/12 7881/12
+n=100000 matched=10 (ID/meters) 18461/0 48337/0 57567/0 67083/0 77312/0 7797/1 8065/1 11911/1 33697/1 35866/1
+```
+
+Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, GOMAXPROCS=4. Median [min, max] across five trials alternating the first method. Each query includes copying and final ordering for k=10. Generation, catalog validation and result checks are outside the timer. Local measurements only, with no speed threshold.
+
+| Stores | Method | ns/op | B/op | allocs/op |
+|---:|---|---:|---:|---:|
+| 100 | sort | 2,449.0 [2,392.0, 2,541.0] | 1,952 [1,952, 1,952] | 2 [2, 2] |
+| 100 | heap | 722.9 [715.8, 732.9] | 160 [160, 160] | 1 [1, 1] |
+| 1,000 | sort | 40,400.0 [38,533.0, 44,359.0] | 16,544 [16,544, 16,544] | 2 [2, 2] |
+| 1,000 | heap | 3,373.0 [3,347.0, 3,971.0] | 160 [160, 160] | 1 [1, 1] |
+| 10,000 | sort | 909,558.0 [886,037.0, 957,576.0] | 164,000 [164,000, 164,000] | 2 [2, 2] |
+| 10,000 | heap | 27,249.0 [26,550.0, 28,237.0] | 160 [160, 160] | 1 [1, 1] |
+| 100,000 | sort | 12,789,420.0 [12,325,392.0, 13,998,286.0] | 1,605,798 [1,605,792, 1,605,805] | 2 [2, 2] |
+| 100,000 | heap | 279,271.0 [261,980.0, 280,610.0] | 160 [160, 160] | 1 [1, 1] |

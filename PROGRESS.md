@@ -2063,3 +2063,37 @@ Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, GOMAXPROCS=4. Median [mi
 | 32,768 | 50% | mapSort | 9,695,770 [8,774,959, 10,806,791] | 7,214,213 [7,214,208, 7,214,217] | 258 [258, 258] |
 | 32,768 | 100% | twoWay | 472,215 [453,504, 531,215] | 1,966,083 [1,966,081, 1,966,084] | 1 [1, 1] |
 | 32,768 | 100% | mapSort | 8,623,914 [7,463,285, 9,773,906] | 7,214,208 [7,214,208, 7,214,213] | 258 [258, 258] |
+
+## G46 · Nil, Empty and Missing · 2026-12-28
+
+Stacked on [G45 #46](https://github.com/babyplug/GoScope/pull/46) at 91ca79ee8108b76868d28a9b05b1f4ca4e136652. Verified parent tree 6f0d6098c5f9d2e9c9320ec7b6b439919c75a912. [Thai guide](docs/G46-nil-empty-missing.md)
+
+Compare a fresh plain slice with omitempty against a patch that tracks key presence. This lab treats omission as keep, null as clear to nil and arrays as replacement, including a non-nil empty list. Test direct storage separately from forwarding the request and replaying it against the same original state. Plain decoding loses explicit null and forwarding drops the empty list. The presence-aware path preserves all four intents.
+
+All 46 packages passed tests, vet and three race runs on Go 1.24.4 linux/amd64. Focused shuffle and race stress passed, including invalid input, receiver reuse, nil versus empty storage and independent results from concurrent readers. Normal and race demos matched byte for byte.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/patchlist
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -timeout=90s ./cmd/patchlist
+go run ./cmd/patchlist
+go run -race ./cmd/patchlist
+```
+
+```text
+initial={"tags":["old"]}
+input={}
+  plain decoded=null action=keep stored={"tags":["old"]} forwarded={} replayed={"tags":["old"]}
+  aware decoded=missing action=keep stored={"tags":["old"]} forwarded={} replayed={"tags":["old"]}
+input={"tags":null}
+  plain decoded=null action=keep stored={"tags":["old"]} forwarded={} replayed={"tags":["old"]}
+  aware decoded=null action=clear stored={"tags":null} forwarded={"tags":null} replayed={"tags":null}
+input={"tags":[]}
+  plain decoded=[] action=replace stored={"tags":[]} forwarded={} replayed={"tags":["old"]}
+  aware decoded=[] action=replace stored={"tags":[]} forwarded={"tags":[]} replayed={"tags":[]}
+input={"tags":["new"]}
+  plain decoded=["new"] action=replace stored={"tags":["new"]} forwarded={"tags":["new"]} replayed={"tags":["new"]}
+  aware decoded=["new"] action=replace stored={"tags":["new"]} forwarded={"tags":["new"]} replayed={"tags":["new"]}
+```

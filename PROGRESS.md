@@ -1911,3 +1911,45 @@ Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, GOMAXPROCS=4. Median [mi
 | struct | 345,829 [337,103, 353,982] | 38,400 [38,400, 38,400] | 785 [785, 785] |
 | map | 635,970 [631,505, 653,627] | 424,440 [424,440, 424,441] | 8,025 [8,025, 8,025] |
 | raw | 490,266 [465,744, 546,719] | 181,800 [181,800, 181,801] | 2,449 [2,449, 2,449] |
+
+## G43 · Streaming JSON · 2026-12-28
+
+Stacked on [G42 #43](https://github.com/babyplug/GoScope/pull/43) at bfb22ae59fd03be691ea24de96b84b214421f1aa. Verified parent tree 2c08acb1afa927f1a337c41bf8e72c5ac19da9f6. [Thai guide](docs/G43-streaming-json.md)
+
+Compare whole-array and per-record decoding on the same bounded temporary file. Both check exact int64 totals, last ID and EOF. Full returns no result on error. Streaming returns the accepted prefix with the error, including on missing closing brackets and trailing values. Inject a syntax error after timing and verify the file byte against the whole-array syntax offset.
+
+All 43 packages passed tests, vet and three race runs. Focused tests cover one-byte reads, malformed tails, signed overflow, invalid inputs, early and one-shot read failures and stalled readers. The full fixture runs both decoders concurrently in tests. Race stress used 20 repetitions for small cases and three for the large fixture at each P.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=25 -timeout=90s ./cmd/stockstream
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -skip '^TestFixture$' -timeout=90s ./cmd/stockstream
+go test -race -shuffle=on -count=3 -cpu=1,4,9 -run '^TestFixture$' -timeout=90s ./cmd/stockstream
+GOMAXPROCS=4 go run ./cmd/stockstream
+```
+
+AMD EPYC 9V74 80-Core Processor. Five alternating trials after warmup, median [min, max]. Time and TotalAlloc delta come from an uninstrumented decode with process stats read outside the timer. Separate passes measure a post-GC baseline and 16 post-GC HeapAlloc samples at 4,096-record aggregation intervals. The sampled high can miss transient decoder buffers, especially during full-array parsing before aggregation. No speed threshold.
+
+| Method | ms | Allocated B | Baseline B | Sampled high B | High minus baseline B |
+|---|---:|---:|---:|---:|---:|
+| full | 41.031 [40.361, 50.327] | 14,975,872 [14,975,872, 14,975,984] | 104,776 [104,360, 105,256] | 2,349,496 [2,349,032, 2,349,896] | 2,244,672 [2,244,624, 2,244,720] |
+| stream | 33.35 [31.801, 33.865] | 2,099,672 [2,099,672, 2,099,672] | 104,872 [104,488, 105,256] | 106,872 [106,488, 107,544] | 2,096 [2,000, 2,288] |
+
+```text
+go1.24.4 linux/amd64 P=4 bytes=2354065 count=65536 sum=9007199258049408 lastID=9007199254806528
+trial=1 full ms=40.906 allocated=14975888 baseline=104360 high=2349032 delta=2244672 samples=16
+trial=1 stream ms=33.441 allocated=2099672 baseline=104488 high=106488 delta=2000 samples=16
+trial=2 stream ms=33.865 allocated=2099672 baseline=104584 high=106680 delta=2096 samples=16
+trial=2 full ms=50.327 allocated=14975872 baseline=104680 high=2349400 delta=2244720 samples=16
+trial=3 full ms=40.361 allocated=14975872 baseline=104776 high=2349496 delta=2244720 samples=16
+trial=3 stream ms=33.350 allocated=2099672 baseline=104872 high=106872 delta=2000 samples=16
+trial=4 stream ms=31.801 allocated=2099672 baseline=104872 high=107064 delta=2192 samples=16
+trial=4 full ms=41.031 allocated=14975984 baseline=105256 high=2349880 delta=2244624 samples=16
+trial=5 full ms=42.805 allocated=14975872 baseline=105256 high=2349896 delta=2244640 samples=16
+trial=5 stream ms=33.347 allocated=2099672 baseline=105256 high=107544 delta=2288 samples=16
+malformed item=65534 byte=2353988 (one-based)
+full count=0 sum=0 lastID=0 error=array: invalid character '!' looking for beginning of value
+stream count=65533 sum=9007199258049303 lastID=9007199254806525 error=item 65534: invalid character '!' looking for beginning of value
+```

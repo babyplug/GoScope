@@ -345,3 +345,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G48 · Typed Nil Errors
 
 ทำไมค้นสินค้าสำเร็จและได้พอยน์เตอร์เป็น nil แต่ middleware กลับตอบ HTTP 500? [ลองดูชนิดจริงใน error และผล HTTP ก่อนกับหลังแก้จุดคืนค่าใน `cmd/typednil`](docs/G48-typed-nil-errors.md)
+
+## G49 · Error Classification
+
+ถ้า `errors.Is(err, errBusy)` เป็นจริง แต่มี validation error อยู่ใน `errors.Join` ด้วย ควรลองใหม่ไหม? [ดูผลของ %w, %v และการรวมหลายสาเหตุผ่าน repository, service และ handler ใน `cmd/errorclass`](docs/G49-error-classification.md)

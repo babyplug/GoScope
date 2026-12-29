@@ -281,3 +281,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G32 · Select and Cancellation
 
 ถ้า `ctx.Done()` กับคิวงานพร้อมกัน เขียน case ยกเลิกไว้ก่อนจะช่วยไหม? [ลองนับงานที่ทำหลังยกเลิก เมื่อเช็ก context ก่อนเข้า select ใน `cmd/selectcancel`](docs/G32-select-cancellation.md)
+
+## G33 · Ordered Parallel Map
+
+ถ้างานชิ้นแรกยังไม่เสร็จ แต่ชิ้นอื่นเสร็จหมดแล้ว ผู้รับจะได้ผลแรกเมื่อไร? [เทียบการส่งทันทีและการพักผลไว้เรียงตามตำแหน่งใน `cmd/orderedmap`](docs/G33-ordered-parallel-map.md)

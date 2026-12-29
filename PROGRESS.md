@@ -1442,3 +1442,39 @@ after-check 3 5056 4944 0 5056 1
 after-check 4 4980 5020 0 4980 1
 after-check 5 5043 4957 0 5043 1
 ```
+
+## G33 · Ordered Parallel Map · 2026-12-28
+
+Stacked on [G32 #33](https://github.com/babyplug/GoScope/pull/33) at 5f1d02d5699510dcba928a9ad02f4c63c950589d. Parent tree 3cac5b0a5a80df585f19fcbd06a6c8cc0bc5a810. See the [Thai guide](docs/G33-ordered-parallel-map.md).
+
+Both modes map 512 inputs with 37 repeating values using eight workers. Index zero opens the start gate and waits until the collector has forwarded or parked the other 511 results. Every run checks the complete indexed multiset against serial results and verifies exact position in ordered mode. Peak counts only entries held for reordering. Cancellation propagates the first cause and joins workers before closing the results channel.
+
+All 33 packages passed tests, vet and three race runs. Focused tests cover input and worker limits, empty and repeated inputs, delayed first output, cancellation while parked, mapper and sink failures and independent concurrent runs.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/orderedmap
+go test -race -shuffle=on -count=30 -cpu=1,4,9 -run 'TestDelayedFirst|TestCancelWhileParked|TestErrors|TestConcurrent' -timeout=90s ./cmd/orderedmap
+GOMAXPROCS=4 go run -race ./cmd/orderedmap
+GOMAXPROCS=4 go run ./cmd/orderedmap
+```
+
+Intel Xeon Platinum 8573C. Five alternating trials per mode, normal build. Time to first emission includes queue and worker setup. Peak and pre-release counts also matched in the race build. These timings reflect a deliberately stalled first item and are not throughput measurements.
+
+```text
+go1.24.4 linux/amd64 GOMAXPROCS=4 workers=8 items=512
+unordered trial=1 first=207.343µs peak=0 emitted-before-release=511
+ordered trial=1 first=3.208224ms peak=511 emitted-before-release=0
+ordered trial=2 first=2.872442ms peak=511 emitted-before-release=0
+unordered trial=2 first=69.552µs peak=0 emitted-before-release=511
+unordered trial=3 first=65.159µs peak=0 emitted-before-release=511
+ordered trial=3 first=2.527192ms peak=511 emitted-before-release=0
+ordered trial=4 first=2.556182ms peak=511 emitted-before-release=0
+unordered trial=4 first=49.602µs peak=0 emitted-before-release=511
+unordered trial=5 first=61.778µs peak=0 emitted-before-release=511
+ordered trial=5 first=2.429736ms peak=511 emitted-before-release=0
+unordered first median=65.159µs range=[49.602µs,207.343µs]
+ordered first median=2.556182ms range=[2.429736ms,3.208224ms]
+```

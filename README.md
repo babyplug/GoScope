@@ -265,3 +265,7 @@ Heap profile ใช้การสุ่มตัวอย่าง การจ
 ## G28 · Lock Contention Profiles
 
 ทำไม `Unlock` จึงติดอันดับแรกทั้งที่คนรอเรียก `Lock`? [ย้ายงานกรองพิกเซลออกจาก mutex แล้วเทียบโปรไฟล์ผู้ถือกับผู้รอใน `cmd/contention`](docs/G28-lock-contention.md)
+
+## G29 · Read-mostly Config
+
+ถ้าเปลี่ยนโควตาระหว่าง request จะป้องกันการใช้เพดานเก่าคู่กับเวอร์ชันใหม่ได้อย่างไร? [ลองสลับ config ระหว่างที่มีคนอ่าน แล้วเทียบ RWMutex กับ atomic.Pointer ใน `cmd/readconfig`](docs/G29-read-mostly-config.md)

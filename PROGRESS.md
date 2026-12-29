@@ -1873,3 +1873,41 @@ Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, GOMAXPROCS=4. Median [mi
 | 10,000 | heap | 27,249.0 [26,550.0, 28,237.0] | 160 [160, 160] | 1 [1, 1] |
 | 100,000 | sort | 12,789,420.0 [12,325,392.0, 13,998,286.0] | 1,605,798 [1,605,792, 1,605,805] | 2 [2, 2] |
 | 100,000 | heap | 279,271.0 [261,980.0, 280,610.0] | 160 [160, 160] | 1 [1, 1] |
+
+## G42 · JSON Shape · 2026-12-28
+
+Stacked on [G41 #42](https://github.com/babyplug/GoScope/pull/42) at 176e983bad6a1912d1b9ce6a4afc6632364c6647. Verified parent tree c74eb1e10b81bdfe6a9ce2689e94239d759eb6df. [Thai guide](docs/G42-json-shape.md)
+
+Decode one shared array into a typed struct, a map with UseNumber, and selected RawMessage fields. Compare every projected ID, SKU and stock state/value in input order against independently constructed expectations. The fixture uses unique lowercase keys. Only the selected fields have business rules. Tests cover int64 boundaries, missing/null/zero, wrong types, overflow, trailing content, malformed skipped data, raw byte ownership and concurrent readers.
+
+All 42 packages passed tests, vet and three race runs. Focused shuffled tests and race stress passed. Regular and race demos matched byte for byte.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/jsonshape
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -timeout=90s ./cmd/jsonshape
+go run ./cmd/jsonshape
+go run -race ./cmd/jsonshape
+GOMAXPROCS=4 go test ./cmd/jsonshape -run '^$' -bench '^BenchmarkDecode$' -benchmem -benchtime=250ms -count=1 -timeout=90s
+```
+
+```text
+products=256 bytes=33961
+struct matched=256
+map matched=256
+raw matched=256
+id=9007199254740993 sku=SKU-000 stock=missing
+id=9223372036854775807 sku=SKU-001 stock=null
+id=9007199254740995 sku=SKU-002 stock=0
+id=9007199254740996 sku=SKU-003 stock=3
+```
+
+Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, GOMAXPROCS=4. Median [min, max] across five trials rotating the starting method. One operation includes decoding, field checks and projection of all 256 records. Fixture setup and comparison with expected values are outside the timer. Local results only, with no speed thresholds.
+
+| Method | ns/op | B/op | allocs/op |
+|---|---:|---:|---:|
+| struct | 345,829 [337,103, 353,982] | 38,400 [38,400, 38,400] | 785 [785, 785] |
+| map | 635,970 [631,505, 653,627] | 424,440 [424,440, 424,441] | 8,025 [8,025, 8,025] |
+| raw | 490,266 [465,744, 546,719] | 181,800 [181,800, 181,801] | 2,449 [2,449, 2,449] |

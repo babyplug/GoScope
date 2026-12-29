@@ -2009,3 +2009,57 @@ Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, GOMAXPROCS=4. Median [mi
 | 128x255 | concat | 467,894.0 [307,403.0, 549,322.0] | 2,245,129 [2,245,128, 2,245,133] | 128 [128, 128] |
 | 128x255 | builder | 6,592.0 [6,098.0, 6,847.0] | 32,768 [32,768, 32,768] | 1 [1, 1] |
 | 128x255 | fmt | 12,219.0 [11,922.0, 13,102.0] | 34,856 [34,856, 34,857] | 130 [130, 130] |
+
+## G45 · Sorted Merge · 2026-12-28
+
+Stacked on [G44 #45](https://github.com/babyplug/GoScope/pull/45) at 038c1620ea3772544ed4ef13e27e2676f8fe3066. Verified parent tree 0143a415a34befd1d0d54c2220d73905c0260cf3. [Thai guide](docs/G45-sorted-merge.md)
+
+Merge two sorted snapshots by SKU with a two-way scan or map aggregation followed by sorting. Highest version wins, with the last occurrence in A-then-B order breaking ties. Compare exact ordered records against a separate stable-sort reference, hand-ranked examples and seeded cases. Tests check invalid order, empty inputs, duplicate runs, nonmutation, independent output and concurrent reads.
+
+All 45 packages passed tests, vet and three race runs. Focused shuffled tests and race stress passed. Normal and race demos matched byte for byte.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/sortedmerge
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -timeout=90s ./cmd/sortedmerge
+go run ./cmd/sortedmerge
+go run -race ./cmd/sortedmerge
+GOMAXPROCS=4 go test ./cmd/sortedmerge -run '^$' -bench '^BenchmarkMerge$' -benchmem -benchtime=150ms -count=1 -timeout=120s
+```
+
+```text
+keys/side=64 overlap=0% rows=80+80 unique=128 verified=both
+keys/side=64 overlap=50% rows=80+80 unique=96 verified=both
+keys/side=64 overlap=100% rows=80+80 unique=64 verified=both
+keys/side=4096 overlap=0% rows=5120+5120 unique=8192 verified=both
+keys/side=4096 overlap=50% rows=5120+5120 unique=6144 verified=both
+keys/side=4096 overlap=100% rows=5120+5120 unique=4096 verified=both
+keys/side=32768 overlap=0% rows=40960+40960 unique=65536 verified=both
+keys/side=32768 overlap=50% rows=40960+40960 unique=49152 verified=both
+keys/side=32768 overlap=100% rows=40960+40960 unique=32768 verified=both
+```
+
+Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, GOMAXPROCS=4. Median [min, max] per merge across five alternating trials. Both output slices and the map use the combined input row count as a capacity hint. Setup, input validation and correctness checks are outside the timer. Timings include allocation and final sorting where needed. No speed thresholds.
+
+| Unique SKUs per side | Overlap | Method | ns/op | B/op | allocs/op |
+|---:|---:|---|---:|---:|---:|
+| 64 | 0% | twoWay | 1,307 [951.4, 1,455] | 4,096 [4,096, 4,096] | 1 [1, 1] |
+| 64 | 0% | mapSort | 13,126 [12,400, 15,688] | 13,608 [13,608, 13,608] | 4 [4, 4] |
+| 64 | 50% | twoWay | 1,063 [980.1, 1,267] | 4,096 [4,096, 4,096] | 1 [1, 1] |
+| 64 | 50% | mapSort | 10,763 [10,246, 11,096] | 13,608 [13,608, 13,608] | 4 [4, 4] |
+| 64 | 100% | twoWay | 1,110 [950.2, 1,332] | 4,096 [4,096, 4,096] | 1 [1, 1] |
+| 64 | 100% | mapSort | 9,179 [9,019, 9,531] | 13,608 [13,608, 13,608] | 4 [4, 4] |
+| 4,096 | 0% | twoWay | 67,796 [60,120, 76,400] | 245,760 [245,760, 245,760] | 1 [1, 1] |
+| 4,096 | 0% | mapSort | 1,314,192 [1,280,785, 1,553,308] | 901,764 [901,761, 901,767] | 34 [34, 34] |
+| 4,096 | 50% | twoWay | 70,706 [62,527, 123,209] | 245,760 [245,760, 245,761] | 1 [1, 1] |
+| 4,096 | 50% | mapSort | 1,144,508 [1,133,211, 1,175,067] | 901,766 [901,764, 901,766] | 34 [34, 34] |
+| 4,096 | 100% | twoWay | 59,408 [55,757, 65,382] | 245,761 [245,760, 245,761] | 1 [1, 1] |
+| 4,096 | 100% | mapSort | 904,865 [804,060, 970,798] | 901,765 [901,761, 901,766] | 34 [34, 34] |
+| 32,768 | 0% | twoWay | 341,380 [318,008, 383,006] | 1,966,083 [1,966,082, 1,966,084] | 1 [1, 1] |
+| 32,768 | 0% | mapSort | 11,269,047 [10,493,824, 12,556,865] | 7,214,208 [7,214,208, 7,214,227] | 258 [258, 258] |
+| 32,768 | 50% | twoWay | 358,181 [326,684, 410,912] | 1,966,083 [1,966,082, 1,966,083] | 1 [1, 1] |
+| 32,768 | 50% | mapSort | 9,695,770 [8,774,959, 10,806,791] | 7,214,213 [7,214,208, 7,214,217] | 258 [258, 258] |
+| 32,768 | 100% | twoWay | 472,215 [453,504, 531,215] | 1,966,083 [1,966,081, 1,966,084] | 1 [1, 1] |
+| 32,768 | 100% | mapSort | 8,623,914 [7,463,285, 9,773,906] | 7,214,208 [7,214,208, 7,214,213] | 258 [258, 258] |

@@ -1713,3 +1713,67 @@ BenchmarkBuild median [min,max] across five runs. BenchmarkQuery measured 0 B/op
 | 2048 | linear | 0 [0,0] | 0 [0,0] |
 | 2048 | binary | 49152 [49152,49152] | 1 [1,1] |
 | 2048 | map | 109264 [109264,109265] | 10 [10,10] |
+
+## G39 · Composite Keys · 2026-12-28
+
+Stacked on [G38 #39](https://github.com/babyplug/GoScope/pull/39) at b97be27b52cfa94dade4f7abdf2e60395e279787. Parent tree 9f675b64573c5f5916cccbc342105c97181b49d2. See the [Thai guide](docs/G39-composite-keys.md).
+
+Two signed int64 fields versus canonical decimal strings separated by a colon. All four methods check price and presence against the same shuffled trace before timing. Tests include 100 signed pair round trips, zero price versus absence, boundary values, ambiguous concatenations and concurrent read-only shuffles.
+
+All 39 packages passed tests, vet and three race runs. Normal and race-enabled demos produced identical output.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/composite
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -timeout=90s ./cmd/composite
+go run ./cmd/composite
+go run -race ./cmd/composite
+GOMAXPROCS=4 go test ./cmd/composite -run '^$' -bench '^BenchmarkLookup$' -benchmem -benchtime=524288x -count=1 -timeout=90s
+```
+
+```text
+records=4096 queries=8192 hits=4096 misses=4096 verified=4 methods
+(0,1) -> "0:1" price=0 found=false
+(0,0) -> "0:0" price=0 found=true
+(1,23) -> "1:23" price=1 found=true
+(12,3) -> "12:3" price=2 found=true
+(23,1) -> "23:1" price=3 found=true
+(-1,23) -> "-1:23" price=4 found=true
+(1,-23) -> "1:-23" price=5 found=true
+(-9223372036854775808,9223372036854775807) -> "-9223372036854775808:9223372036854775807" price=6 found=true
+(9223372036854775807,-9223372036854775808) -> "9223372036854775807:-9223372036854775808" price=7 found=true
+```
+
+Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, GOMAXPROCS=4. Five alternating forward/reverse trials within one benchmark run. Each method replays 64 full traces per trial. Timed operations exclude building maps and precomputing keys. Allocation deltas exclude retained index storage.
+
+| Method | ns/op median [min, max] | B/op | allocs/op |
+|---|---:|---:|---:|
+| struct-prebuilt | 13.9 [12.55, 15.97] | 0 [0, 0] | 0 [0, 0] |
+| string-prebuilt | 18.09 [17.14, 40.85] | 0 [0, 0] | 0 [0, 0] |
+| struct-per-query | 32.12 [27.91, 39.13] | 0 [0, 0] | 0 [0, 0] |
+| string-per-query | 121.1 [110.5, 198.8] | 31 [31, 31] | 2 [2, 2] |
+
+```text
+BenchmarkLookup/trial=1/struct-prebuilt-4 524288 12.91 ns/op 0 B/op 0 allocs/op
+BenchmarkLookup/trial=1/string-prebuilt-4 524288 17.88 ns/op 0 B/op 0 allocs/op
+BenchmarkLookup/trial=1/struct-per-query-4 524288 39.13 ns/op 0 B/op 0 allocs/op
+BenchmarkLookup/trial=1/string-per-query-4 524288 198.8 ns/op 31 B/op 2 allocs/op
+BenchmarkLookup/trial=2/string-per-query-4 524288 120.0 ns/op 31 B/op 2 allocs/op
+BenchmarkLookup/trial=2/struct-per-query-4 524288 33.82 ns/op 0 B/op 0 allocs/op
+BenchmarkLookup/trial=2/string-prebuilt-4 524288 21.99 ns/op 0 B/op 0 allocs/op
+BenchmarkLookup/trial=2/struct-prebuilt-4 524288 15.97 ns/op 0 B/op 0 allocs/op
+BenchmarkLookup/trial=3/struct-prebuilt-4 524288 13.90 ns/op 0 B/op 0 allocs/op
+BenchmarkLookup/trial=3/string-prebuilt-4 524288 18.09 ns/op 0 B/op 0 allocs/op
+BenchmarkLookup/trial=3/struct-per-query-4 524288 32.12 ns/op 0 B/op 0 allocs/op
+BenchmarkLookup/trial=3/string-per-query-4 524288 139.9 ns/op 31 B/op 2 allocs/op
+BenchmarkLookup/trial=4/string-per-query-4 524288 110.5 ns/op 31 B/op 2 allocs/op
+BenchmarkLookup/trial=4/struct-per-query-4 524288 28.92 ns/op 0 B/op 0 allocs/op
+BenchmarkLookup/trial=4/string-prebuilt-4 524288 17.14 ns/op 0 B/op 0 allocs/op
+BenchmarkLookup/trial=4/struct-prebuilt-4 524288 13.93 ns/op 0 B/op 0 allocs/op
+BenchmarkLookup/trial=5/struct-prebuilt-4 524288 12.55 ns/op 0 B/op 0 allocs/op
+BenchmarkLookup/trial=5/string-prebuilt-4 524288 40.85 ns/op 0 B/op 0 allocs/op
+BenchmarkLookup/trial=5/struct-per-query-4 524288 27.91 ns/op 0 B/op 0 allocs/op
+BenchmarkLookup/trial=5/string-per-query-4 524288 121.1 ns/op 31 B/op 2 allocs/op
+```

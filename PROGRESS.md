@@ -1513,3 +1513,54 @@ seed-101 first-fit 86 113 890 14 14 98.45% 79
 seed-2026 FIFO 81 103 604 220 208 73.30% 65
 seed-2026 first-fit 81 81 604 44 32 93.21% 43
 ```
+
+## G35 · Once on Failure · 2026-12-28
+
+Stacked on [G34 #35](https://github.com/babyplug/GoScope/pull/35) at 6eeb162d59ab9ed85abfc610ba800dfaa1c57397. Parent tree b4169e1fb6ad140520e46d09e6933ef9b15ed937. See the [Thai guide](docs/G35-once-on-failure.md).
+
+Each loader receives three waves of four calls. The source recovers only after the first wave returns. Once explicitly stores the initial error. Retry joins callers to a single attempt, drops partial config on failure and caches success. The demo waits for three followers before completing each retry fetch. No sleep or wall-clock assumptions. The source contract requires returning a value or error and does not expose cancellation.
+
+All 35 packages passed tests, vet and three race runs. Focused tests cover persistent errors, successful zero values, a paused waiter spanning recovery and unscripted concurrent calls. The ordinary binary at P=1,4,9 and the race-enabled demo produced byte-identical output on Go 1.24.4 linux/amd64.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/oncefailure
+go test -race -shuffle=on -count=50 -cpu=1,4,9 -timeout=90s ./cmd/oncefailure
+go run ./cmd/oncefailure
+go run -race ./cmd/oncefailure
+```
+
+```text
+once down attempts=1
+  caller=1 config={host: port:0} err=source unavailable
+  caller=2 config={host: port:0} err=source unavailable
+  caller=3 config={host: port:0} err=source unavailable
+  caller=4 config={host: port:0} err=source unavailable
+once recovered attempts=1
+  caller=1 config={host: port:0} err=source unavailable
+  caller=2 config={host: port:0} err=source unavailable
+  caller=3 config={host: port:0} err=source unavailable
+  caller=4 config={host: port:0} err=source unavailable
+once repeat attempts=1
+  caller=1 config={host: port:0} err=source unavailable
+  caller=2 config={host: port:0} err=source unavailable
+  caller=3 config={host: port:0} err=source unavailable
+  caller=4 config={host: port:0} err=source unavailable
+retry down attempts=1
+  caller=1 config={host: port:0} err=source unavailable
+  caller=2 config={host: port:0} err=source unavailable
+  caller=3 config={host: port:0} err=source unavailable
+  caller=4 config={host: port:0} err=source unavailable
+retry recovered attempts=2
+  caller=1 config={host:cache.local port:6379} err=<nil>
+  caller=2 config={host:cache.local port:6379} err=<nil>
+  caller=3 config={host:cache.local port:6379} err=<nil>
+  caller=4 config={host:cache.local port:6379} err=<nil>
+retry repeat attempts=2
+  caller=1 config={host:cache.local port:6379} err=<nil>
+  caller=2 config={host:cache.local port:6379} err=<nil>
+  caller=3 config={host:cache.local port:6379} err=<nil>
+  caller=4 config={host:cache.local port:6379} err=<nil>
+```

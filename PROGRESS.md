@@ -1478,3 +1478,38 @@ ordered trial=5 first=2.429736ms peak=511 emitted-before-release=0
 unordered first median=65.159µs range=[49.602µs,207.343µs]
 ordered first median=2.556182ms range=[2.429736ms,3.208224ms]
 ```
+
+## G34 · Weighted Semaphore · 2026-12-28
+
+Stacked on [G33 #34](https://github.com/babyplug/GoScope/pull/34) at df754900b5739c3e5cf525e91e8cc9000f84dc51. Parent tree 8309630ddbba16e3959e78ac5e8b18538f13db10. See the [Thai guide](docs/G34-weighted-semaphore.md).
+
+Deterministic finite simulation. Capacity 8, weights 1 and 8, releases before arrivals and admission at each tick. Each trace is shared by strict FIFO and first-fit. Time and waiting are logical ticks. Busy and idle are permit-ticks. Queued-idle counts unused capacity while work remains queued after admission. No wall-clock or throughput claims.
+
+All 34 packages passed tests, vet and three race runs. Tests reconstruct occupancy from start and end times, check tie order, completion, exact permit accounting, invalid traces and growing bypass delays. Concurrent replays share read-only input. Normal and race-enabled commands produced byte-identical output with Go 1.24.4 linux/amd64.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/weighted
+go test -race -shuffle=on -count=30 -cpu=1,4,9 -run 'TestConcurrentReplay|TestBypass|TestSeeded|TestExample' -timeout=90s ./cmd/weighted
+go run ./cmd/weighted
+go run -race ./cmd/weighted
+```
+
+```text
+capacity=8 logical ticks
+trace policy completed elapsed busy idle queued-idle utilization max-wait-8
+example FIFO 9 12 62 34 21 64.58% 3
+example first-fit 9 9 62 10 3 86.11% 6
+stream-8 FIFO 10 11 43 45 14 48.86% 2
+stream-8 first-fit 10 13 43 61 54 41.35% 10
+stream-64 FIFO 66 67 211 325 14 39.37% 2
+stream-64 first-fit 66 69 211 341 334 38.22% 66
+seed-34 FIFO 80 76 489 119 75 80.43% 36
+seed-34 first-fit 80 66 489 39 30 92.61% 44
+seed-101 FIFO 86 149 890 302 290 74.66% 110
+seed-101 first-fit 86 113 890 14 14 98.45% 79
+seed-2026 FIFO 81 103 604 220 208 73.30% 65
+seed-2026 first-fit 81 81 604 44 32 93.21% 43
+```

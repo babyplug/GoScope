@@ -1587,3 +1587,59 @@ go run -race ./cmd/shutdown
 complete=true accepted=[{0 20} {1 40} {2 60} {3 80}] joined=9/9 cause=<nil> injected=false
 complete=false accepted=[{0 20}] joined=9/9 cause=transform item 1: injected failure injected=true
 ```
+
+## G37 · Deadlock Replay · 2026-12-28
+
+Stacked on [G36 #37](https://github.com/babyplug/GoScope/pull/37) at 373406c502ec971241b2c96195cbdf0947d509f4. Parent tree 35718dc8fd56f61294ed7b9e029d24a15cb463a7. See the [Thai guide](docs/G37-deadlock-replay.md).
+
+Opposite mode records both first acquisitions behind a barrier, then failed second-lock probes immediately before blocking Lock calls. The parent follows worker requests and lock ownership from the transcript and stops the child on a cycle. A timeout without that evidence is an error. Ordered mode uses A then B for both workers and checks completion and release. Each started child is waited on, with separate bounded stream capture, a five-second context deadline and one-second WaitDelay.
+
+All 37 packages passed tests, vet and three race runs. Focused cases cover reordered and fragmented transcripts, missing evidence, abnormal exit, cancellation, concurrent child pairs and reaping a stalled child. The focused race stress disables the race detector's exit sleep only.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=10 -timeout=90s ./cmd/deadlock
+GORACE=atexit_sleep_ms=0 go test -race -shuffle=on -count=5 -cpu=1,4,9 -timeout=120s ./cmd/deadlock
+go run ./cmd/deadlock
+go run -race ./cmd/deadlock
+```
+
+Go 1.24.4 linux/amd64. Normal and race-enabled samples below. Event order and whether runtime diagnostics arrive before termination may vary.
+
+```text
+opposite
+W1 hold A
+W2 hold B
+W2 blocked A
+W1 blocked B
+cycle=W1 -> B -> W2 -> A -> W1 runtime-diagnostic=true reaped=true
+ordered
+W1 hold A
+W1 hold B
+W1 release B
+W1 release A
+W2 hold A
+W2 hold B
+W2 release B
+W2 release A
+completed=2 reaped=true
+
+opposite
+W1 hold A
+W2 hold B
+W2 blocked A
+W1 blocked B
+cycle=W1 -> B -> W2 -> A -> W1 runtime-diagnostic=false reaped=true
+ordered
+W2 hold A
+W2 hold B
+W2 release B
+W2 release A
+W1 hold A
+W1 hold B
+W1 release B
+W1 release A
+completed=2 reaped=true
+```

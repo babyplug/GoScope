@@ -2145,3 +2145,28 @@ Go 1.24.4 linux/amd64, AMD EPYC 9V74 80-Core Processor, GOMAXPROCS=4. Median [mi
 | 256 | update | values | 6,933 [6,764, 7,093] | 0 [0, 0] | 0 [0, 0] |
 | 256 | update | individual | 8,064 [7,860, 8,625] | 0 [0, 0] | 0 [0, 0] |
 | 256 | update | contiguous | 7,969 [7,853, 8,569] | 0 [0, 0] | 0 [0, 0] |
+
+## G48 · Typed Nil Errors · 2026-12-28
+
+Stacked on [G47 #48](https://github.com/babyplug/GoScope/pull/48) at d0f2519c189d04d4fed0d102037907b863a10562. Verified parent tree 7bdffd3b01bdf73eec4aa8c9972281d3153c53f7. [Thai guide](docs/G48-typed-nil-errors.md)
+
+Compare typed nil and literal nil through identical HTTP middleware using httptest in memory. Returning nil explicitly at the producer changes successful requests from 500 to 200 while real failures still return 500. Tests cover nil-safe Error, direct and wrapped errors.As targets, status, headers, exact response bytes and 32 independent concurrent requests.
+
+All 48 packages passed tests, vet and three race runs on Go 1.24.4 linux/amd64. Focused shuffle and race stress passed. Normal and race demos matched byte for byte.
+
+```sh
+go test -count=1 ./...
+go vet ./...
+go test -race -count=3 ./...
+go test -shuffle=on -count=100 -timeout=90s ./cmd/typednil
+go test -race -shuffle=on -count=20 -cpu=1,4,9 -timeout=90s ./cmd/typednil
+go run ./cmd/typednil
+go run -race ./cmd/typednil
+```
+
+```text
+broken sku=ready type=*main.lookupError err==nil=false As=true target=nil status=500 body="internal error\n"
+fixed sku=ready type=<nil> err==nil=true As=false target=n/a status=200 body="ok\n"
+broken sku=offline type=*main.lookupError err==nil=false As=true target=non-nil status=500 body="internal error\n"
+fixed sku=offline type=*main.lookupError err==nil=false As=true target=non-nil status=500 body="internal error\n"
+```
